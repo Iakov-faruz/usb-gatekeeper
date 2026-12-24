@@ -1,0 +1,53 @@
+import sqlite3
+
+import pytest
+
+from gatekeeper.audit import Audit
+from gatekeeper.config import Config
+from gatekeeper.db import open_database
+from gatekeeper.safe_text import clean, csv_cell
+
+
+@pytest.mark.parametrize("bad", [{"max_minutes": 0}, {"min_minutes": 90},
+                                 {"max_reason": "10"}, {"poll_seconds": True}])
+def test_config_is_validated(bad):
+    with pytest.raises(ValueError):
+        Config(**bad)
+
+
+def test_escape_sequences_and_formulas_are_neutralised():
+    assert "\x1b" not in clean("\x1b[2Jevil\u202e")
+    assert csv_cell("=HYPERLINK(1)").startswith("'")
+
+
+def test_one_pending_request_per_user_and_device(tmp_path):
+    db, _ = open_database(str(tmp_path / "g.db"))
+    insert = ("INSERT INTO requests (uid, device_number, device_hash, device_name, reason,"
+              " state, created_utc, created_boot, boot_id) VALUES (1000,1,'h','n','r',"
+              "'pending','t',0,'b')")
+    db.execute(insert)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(insert)
+
+
+def test_corrupt_database_is_moved_aside(tmp_path):
+    path = tmp_path / "g.db"
+    path.write_bytes(b"this is not a database" * 100)
+    db, moved = open_database(str(path))
+    assert moved and (tmp_path / moved.split("/")[-1]).exists()
+    assert db.execute("SELECT count(*) FROM requests").fetchone()[0] == 0
+
+
+def test_database_is_private(tmp_path):
+    open_database(str(tmp_path / "g.db"))
+    assert (tmp_path / "g.db").stat().st_mode & 0o777 == 0o600
+
+
+def test_audit_filter_and_limit():
+    db, _ = open_database(":memory:")
+    audit = Audit(db)
+    audit.record("a", uid=1000)
+    audit.record("b", uid=1001)
+    audit.record("c", uid=1000)
+    assert [e["event"] for e in audit.read(uid=1000)] == ["a", "c"]
+    assert [e["event"] for e in audit.read(last=1)] == ["c"]
