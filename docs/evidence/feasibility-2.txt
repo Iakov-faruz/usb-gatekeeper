@@ -1,0 +1,32 @@
+## E8 replug on same and different port
+
+$ usbguard list-devices | grep STICK001
+11: block id 46f4:0001 serial "STICK001" name "QEMU USB HARDDRIVE" hash "qLbsAI+8v2ikVDVQF1eivPoG404cBRlIsmw2aibAtYM=" parent-hash "gUwK5s4ZDc0QCBFW3JDzBF8zJXkELKcffrZ9qpFGcus=" via-port "2-4" with-interface 08:06:50 with-connect-type "unknown"
+[exit 0]
+
+
+$ usbguard list-devices | grep STICK001
+12: block id 46f4:0001 serial "STICK001" name "QEMU USB HARDDRIVE" hash "qLbsAI+8v2ikVDVQF1eivPoG404cBRlIsmw2aibAtYM=" parent-hash "gUwK5s4ZDc0QCBFW3JDzBF8zJXkELKcffrZ9qpFGcus=" via-port "2-4" with-interface 08:06:50 with-connect-type "unknown"
+[exit 0]
+
+
+$ usbguard list-devices | grep STICK001
+13: block id 46f4:0001 serial "STICK001" name "QEMU USB HARDDRIVE" hash "qLbsAI+8v2ikVDVQF1eivPoG404cBRlIsmw2aibAtYM=" parent-hash "gUwK5s4ZDc0QCBFW3JDzBF8zJXkELKcffrZ9qpFGcus=" via-port "2-6" with-interface 08:06:50 with-connect-type "unknown"
+[exit 0]
+## E9 usbguard restart: effect on permanently allowed devices
+$ dmesg -C; findmnt /mnt; ID=$(usbguard list-devices | grep STICK001 | cut -d: -f1); usbguard allow-device -p $ID; sleep 3; D=$(ls /dev/sd? | head -1); mkfs.ext4 -q -F $D; mount $D /mnt; echo data > /mnt/f; sync; dmesg -C; systemctl restart usbguard; sleep 5; findmnt -n /mnt; cat /mnt/f; echo 3 > /proc/sys/vm/drop_caches; cat /mnt/f; dmesg | head; umount /mnt
+/mnt   /dev/sda ext4   rw,relatime
+data
+data
+[  237.223596] bash (1214): drop_caches: 3
+[exit 0]
+## E10 SIGKILL usbguard
+$ systemctl show usbguard -p Restart -p MainPID -p NotifyAccess -p Type; systemctl kill -s KILL usbguard; sleep 8; systemctl is-active usbguard; usbguard list-devices | wc -l
+Type=forking
+Restart=on-failure
+NotifyAccess=none
+MainPID=1250
+Failed to kill unit usbguard.service: Failed to send signal SIGKILL to auxiliary processes: Invalid argument
+active
+5
+[exit 0]
