@@ -1,0 +1,35 @@
+[Unit]
+Description=USB Gatekeeper (temporary approved USB access on top of USBGuard)
+Wants=usbguard.service
+After=usbguard.service
+# Deliberately no Requires=/PartOf=: restarting usbguard must not stop us.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/sbin/gatekeeper-service
+Restart=on-failure
+RestartSec=5
+WatchdogSec=90
+TimeoutStartSec=120
+# Extra layer only: restarting usbguard drops temporary approvals. The real
+# guarantee is the recovery that runs at every start.
+ExecStopPost=-/usr/bin/systemctl reset-failed usbguard.service
+ExecStopPost=-/usr/bin/systemctl try-restart --no-block usbguard.service
+
+RuntimeDirectory=gatekeeper
+RuntimeDirectoryMode=0755
+StateDirectory=gatekeeper
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target
