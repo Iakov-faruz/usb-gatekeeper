@@ -108,6 +108,7 @@ class Gatekeeper:
         still_open = [d for d in devices
                       if d.allowed and d.hash in temporary - permanent]
         if still_open:
+            self._clean_instance = ""  # the next attempt must restart again
             raise UsbGuardError(f"device {still_open[0].number} is still allowed")
         problems = self.preconditions()
         if problems:

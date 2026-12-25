@@ -91,3 +91,16 @@ def test_failed_block_at_expiry_falls_back_to_restart(rig):
     rig.clock.now += 1801
     rig.gk.tick()
     assert rig.target(stick) == "block"
+
+
+def test_retry_restarts_again_if_device_stayed_open(tmp_path):
+    first = Rig(str(tmp_path / "g.db"))
+    first.gk.recover()
+    stick = approve_one(first)
+    first.guard.ignore.add("restart")
+    second = Rig(str(tmp_path / "g.db"), guard=first.guard)
+    assert not second.gk.recover()
+    second.guard.ignore.clear()
+    second.clock.now += 31
+    second.gk.tick()
+    assert second.gk.state == ACTIVE and second.target(stick) == "block"

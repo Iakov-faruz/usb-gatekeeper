@@ -1,45 +1,41 @@
 # USB Gatekeeper
 
-Temporary, approved and audited access to USB devices on Linux.
+Temporary, approved access to USB devices on Ubuntu 24.04, on top of
+[USBGuard](https://usbguard.github.io/).
 
-> **Status: step 1 of 8.** Only the project skeleton exists. It does not block
-> or approve any device yet.
+A user requests access to a blocked device, **someone else** approves it for
+1–60 minutes, and it is blocked again automatically. USBGuard remains the only
+enforcer; Gatekeeper adds identity, approval, expiry, recovery and an audit log.
 
-## The problem
-
-Blocking every USB device gets in the way of work. Allowing every device puts
-the machine at risk. Exceptions need a second person, a time limit and a record.
-
-## The idea
-
-[USBGuard](https://usbguard.github.io/) enforces the block. USB Gatekeeper adds
-the workflow on top of it:
-
-1. An unknown device is blocked.
-2. A user requests access and states why.
-3. A different, authorized user approves it for a limited time.
-4. Access ends when the time is up, and every action is logged.
-
-## Plan
-
-| Step | Content | Status |
-| --- | --- | --- |
-| 1 | Project skeleton and README | Done |
-| 2 | USBGuard adapter (real and fake), `list` | Not started |
-| 3 | SQLite, request and approval | Not started |
-| 4 | Root service, Unix socket, no self-approval | Not started |
-| 5 | Expiry and recovery after crash or reboot | Not started |
-| 6 | Audit log and `log` | Not started |
-| 7 | `install.sh` and `uninstall.sh` | Not started |
-| 8 | Documentation and demo | Not started |
-
-## Development
-
-Requires Python 3.12 or newer. No runtime dependencies.
+> **Status:** MVP. Verified with automated tests and in a QEMU VM with
+> **emulated** USB devices. Not tested on real hardware.
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-pytest
+sudo packaging/install.sh
+gatekeeper list
+gatekeeper request 12 --reason "copy reports"
+gatekeeper approve 1 --minutes 15   # as an approver
 ```
+
+## Security highlights
+- Caller identity comes from the kernel (`SO_PEERCRED`, `SO_PEERGROUPS`).
+- No self approval; approvals never reach the permanent USBGuard rules.
+- On every start the service restarts USBGuard and verifies the result, so a
+  crash, hang or lost database does not leave an approval open.
+- The installer removes the `plugdev` IPC access that the Ubuntu package grants.
+
+**Known limit:** while USBGuard itself is stopped, an already approved device
+stays open. See the [threat model](docs/threat-model.md).
+
+## Tests
+```bash
+python3 -m pytest           # no root, no hardware
+tools/vm/build.sh           # once, as root: build the lab VM image
+tools/vm/e2e.sh             # end to end against real USBGuard in the VM
+```
+
+## Documentation (Hebrew)
+[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) ·
+[Security decisions](docs/security-decisions.md) · [Installation](docs/installation.md) ·
+[Usage](docs/usage.md) · [Testing](docs/testing.md) · [Demo](docs/demo.md) ·
+[Learning notes](docs/interview-notes.md) · [Feasibility](docs/feasibility-report.md)
