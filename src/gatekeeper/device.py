@@ -32,6 +32,15 @@ class Device:
     interfaces: tuple[str, ...] = ()
 
     @property
+    def classes(self) -> set[str]:
+        return {i.split(":")[0] for i in self.interfaces}
+
+    @property
+    def keyboard_plus(self) -> bool:
+        """Input device combined with something else: the classic BadUSB shape."""
+        return "03" in self.classes and len(self.classes - {"09"}) > 1
+
+    @property
     def allowed(self) -> bool:
         return self.target == "allow"
 

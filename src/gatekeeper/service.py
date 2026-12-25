@@ -343,7 +343,8 @@ class Gatekeeper:
         answer["devices"] = [
             {"id": d.number, "state": d.target, "vid_pid": clean(d.vid_pid),
              "name": clean(d.name), "serial": clean(d.serial),
-             "interfaces": [clean(i) for i in d.interfaces]} for d in devices]
+             "interfaces": [clean(i) for i in d.interfaces],
+             "keyboard_plus": d.keyboard_plus} for d in devices]
         query = "SELECT id, uid, device_number, device_name, reason FROM requests" \
                 " WHERE state = 'pending'"
         values: tuple = ()
@@ -368,6 +369,11 @@ class Gatekeeper:
             raise Refused("no such device")
         if device.allowed:
             raise Refused("device is already allowed")
+        allowed = set(self.config.allowed_classes)
+        if allowed and not (device.classes and device.classes <= allowed):
+            self.audit.record("policy_denied", uid=identity.uid, device=device.number,
+                              result="denied", detail=" ".join(device.interfaces))
+            raise Refused("policy does not allow requesting this type of device")
         count = self.db.execute("SELECT count(*) FROM requests WHERE uid = ? AND"
                                 " state = 'pending'", (identity.uid,)).fetchone()[0]
         if count >= self.config.max_pending_per_user:
@@ -386,7 +392,8 @@ class Gatekeeper:
                           request=cursor.lastrowid, detail=reason)
         return {"request": cursor.lastrowid}
 
-    def approve(self, identity: Identity, request_id: int, minutes: int) -> dict:
+    def approve(self, identity: Identity, request_id: int, minutes: int,
+                accept_risk: bool = False) -> dict:
         self._require(identity, identity.approver, "approve")
         self._require_active()
         row = self.db.execute("SELECT * FROM requests WHERE id = ?",
@@ -415,6 +422,9 @@ class Gatekeeper:
             raise reject("device is no longer connected")
         if device.allowed:
             raise reject("device is already allowed")
+        if device.keyboard_plus and not accept_risk:
+            raise reject("this device is also a keyboard or mouse (possible BadUSB); "
+                         "check it, then use --accept-risk")
 
         deadline = self.clock() + minutes * 60
         # Committed before the device is opened, so a crash leaves a trace.
@@ -476,6 +486,28 @@ class Gatekeeper:
             raise Refused("block failed, recovery was started; see the log") from error
         self._end(found[0], "revoked", "approval_revoked", identity.uid)
         return {"device": device_number}
+
+    def verify_log(self, identity: Identity) -> dict:
+        self._require(identity, identity.approver, "verify-log")
+        return self.audit.verify()
+
+    def doctor(self, identity: Identity) -> dict:
+        """Health checks an operator can run without root."""
+        self._require(identity, identity.approver, "doctor")
+        problems = self.preconditions()
+        chain = self.audit.verify()
+        try:
+            running = bool(self.guard.instance_id())
+        except UsbGuardError:
+            running = False
+        checks = [
+            ("usbguard is running", running, ""),
+            ("service state", self.state == ACTIVE, self.state),
+            ("usbguard configuration", not problems, "; ".join(problems)),
+            ("audit log chain", chain["ok"],
+             f"{chain['checked']} events" if chain["ok"] else f"broken at id {chain['bad_id']}"),
+        ]
+        return {"checks": [{"name": n, "ok": ok, "detail": clean(d)} for n, ok, d in checks]}
 
     def log(self, identity: Identity, last: int = 50, uid: int | None = None) -> dict:
         self._require(identity, identity.approver, "log")

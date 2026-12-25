@@ -1,5 +1,6 @@
 """All limits and paths in one validated place."""
 
+import re
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -17,6 +18,8 @@ class Config:
     max_pending_per_user: int = 10
     poll_seconds: int = 2
     revert_manual_allow: bool = True
+    # USB classes a user may request, e.g. ["08"] for storage only. Empty: any.
+    allowed_classes: tuple = ()
     database: str = "/var/lib/gatekeeper/gatekeeper.db"
     runtime_dir: str = "/run/gatekeeper"
     users_group: str = "gatekeeper-users"
@@ -25,6 +28,11 @@ class Config:
     def __post_init__(self) -> None:
         for field in fields(self):
             value = getattr(self, field.name)
+            if field.name == "allowed_classes":
+                if not isinstance(value, (list, tuple)) or not all(
+                        isinstance(c, str) and re.fullmatch("[0-9a-f]{2}", c) for c in value):
+                    raise ValueError('allowed_classes: use two hex digits, e.g. ["08"]')
+                continue
             if type(value) is not type(field.default):
                 raise ValueError(f"{field.name}: wrong type")
             if type(value) is int and value < 1:

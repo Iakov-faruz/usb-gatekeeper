@@ -61,6 +61,9 @@ def _connect(path: str) -> sqlite3.Connection:
         connection.close()
         raise sqlite3.DatabaseError("integrity check failed")
     connection.executescript(SCHEMA)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(audit_events)")}
+    if "chain" not in columns:  # database from the mvp version
+        connection.execute("ALTER TABLE audit_events ADD COLUMN chain TEXT NOT NULL DEFAULT ''")
     return connection
 
 

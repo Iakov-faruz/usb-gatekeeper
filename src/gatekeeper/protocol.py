@@ -11,7 +11,10 @@ MAX_REQUEST_BYTES = 4096
 COMMANDS: dict[str, dict[str, tuple[type, bool]]] = {
     "list": {},
     "request": {"device": (int, True), "reason": (str, True)},
-    "approve": {"request": (int, True), "minutes": (int, True)},
+    "approve": {"request": (int, True), "minutes": (int, True),
+                "accept_risk": (bool, False)},
+    "verify-log": {},
+    "doctor": {},
     "revoke": {"device": (int, True)},
     "reject": {"request": (int, True)},
     "log": {"last": (int, False), "user": (int, False)},
@@ -47,7 +50,12 @@ def dispatch(gatekeeper: Gatekeeper, identity: Identity, line: bytes) -> dict:
         elif command == "request":
             result = gatekeeper.request(identity, args["device"], args["reason"])
         elif command == "approve":
-            result = gatekeeper.approve(identity, args["request"], args["minutes"])
+            result = gatekeeper.approve(identity, args["request"], args["minutes"],
+                                        args.get("accept_risk", False))
+        elif command == "verify-log":
+            result = gatekeeper.verify_log(identity)
+        elif command == "doctor":
+            result = gatekeeper.doctor(identity)
         elif command == "reject":
             result = gatekeeper.reject(identity, args["request"])
         elif command == "revoke":

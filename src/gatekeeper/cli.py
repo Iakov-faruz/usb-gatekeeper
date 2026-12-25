@@ -2,7 +2,9 @@
 
 import argparse
 import csv
+import html
 import os
+import subprocess
 import sys
 import time
 
@@ -24,10 +26,15 @@ def build_parser() -> argparse.ArgumentParser:
     approve = sub.add_parser("approve", help="approve someone else's request")
     approve.add_argument("request", type=int, metavar="REQUEST_ID")
     approve.add_argument("--minutes", type=int, required=True)
+    approve.add_argument("--accept-risk", action="store_true",
+                         help="approve a device that is also a keyboard or mouse")
+    sub.add_parser("doctor", help="health checks (approvers)")
+    sub.add_parser("verify-log", help="check the audit log was not edited (approvers)")
     reject = sub.add_parser("reject", help="turn down a pending request")
     reject.add_argument("request", type=int, metavar="REQUEST_ID")
     watch = sub.add_parser("watch", help="report new devices, requests and expiry")
     watch.add_argument("--interval", type=int, default=3)
+    watch.add_argument("--notify", action="store_true", help="also show desktop popups")
     revoke = sub.add_parser("revoke", help="block an approved device now")
     revoke.add_argument("device", type=int, metavar="DEVICE_ID")
     log = sub.add_parser("log", help="audit events (approvers only)")
@@ -43,7 +50,8 @@ def print_list(result: dict) -> None:
     for d in result["devices"]:
         print(f"{d['id']:>4}  {d['state']:<6} {clean(d['vid_pid']):<10} "
               f"{clean(d['name'])!r}  serial={clean(d['serial'])!r}  "
-              f"if={clean(' '.join(d['interfaces']))}")
+              f"if={clean(' '.join(d['interfaces']))}"
+              + ("  !! also a keyboard/mouse" if d.get("keyboard_plus") else ""))
     for r in result["requests"]:
         print(f"request {r['id']}: uid {r['uid']} asks for device {r['device_number']} "
               f"({clean(r['device_name'])!r}): {clean(r['reason'])}")
@@ -70,7 +78,16 @@ def changes(before: dict, now: dict) -> list[str]:
     return lines
 
 
-def watch(interval: int) -> int:
+def popup(line: str) -> None:
+    """Desktop notification, if the session has notify-send."""
+    try:
+        subprocess.run(["notify-send", "--", "USB Gatekeeper", html.escape(line)],
+                       timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def watch(interval: int, notify: bool = False) -> int:
     """Poll `list`; it needs no privileges beyond the ones `list` needs."""
     before: dict = {}
     try:
@@ -81,6 +98,8 @@ def watch(interval: int) -> int:
                 return 1
             for line in changes(before, reply["result"]):
                 print(f"\a{time.strftime('%H:%M:%S')}  {line}", flush=True)
+                if notify and before:  # no popups for what was already there
+                    popup(line)
             before = reply["result"]
             time.sleep(max(1, interval))
     except KeyboardInterrupt:
@@ -106,11 +125,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "watch":
         try:
-            return watch(args.interval)
+            return watch(args.interval, args.notify)
         except ServiceUnavailable as error:
             print(clean(error), file=sys.stderr)
             return 3
     message = {"command": args.command}
+    if getattr(args, "accept_risk", False):
+        message["accept_risk"] = True
     for name in ("device", "request", "reason", "minutes", "last", "user"):
         if getattr(args, name, None) is not None:
             message[name] = getattr(args, name)
@@ -128,6 +149,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"request {result['request']} is waiting for an approver")
         elif args.command == "approve":
             print(f"device {result['device']} allowed for {result['minutes']} minutes")
+        elif args.command == "doctor":
+            for check in result["checks"]:
+                print(f"{'OK  ' if check['ok'] else 'FAIL'}  {check['name']}  {clean(check['detail'])}")
+            return 0 if all(c["ok"] for c in result["checks"]) else 1
+        elif args.command == "verify-log":
+            if not result["ok"]:
+                print(f"LOG WAS CHANGED at id {result['bad_id']}", file=sys.stderr)
+                return 1
+            print(f"log intact: {result['checked']} events, head {result['head']}")
         elif args.command == "reject":
             print(f"request {result['request']} rejected")
         elif args.command == "revoke":

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Short commands for USB Gatekeeper. Convenience only: they add no permission
 # and block nothing.
 alias gk='gatekeeper'
@@ -12,3 +13,4 @@ gkr() { gatekeeper request "${1:?usage: gkr DEVICE_ID REASON}" --reason "${2:?us
 gka() { gatekeeper approve "${1:?usage: gka REQUEST_ID MINUTES}" --minutes "${2:?usage: gka REQUEST_ID MINUTES}"; }
 # gkv DEVICE_ID
 gkv() { gatekeeper revoke "${1:?usage: gkv DEVICE_ID}"; }
+alias gkd='gatekeeper doctor'
