@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: vm.sh start|stop|reset|hmp "<cmd>"|ssh <cmd...>
-cd "${GK_VM_DIR:-$HOME/gk-vm}"
+cd "${GK_VM_DIR:-$HOME/gk-vm}" || exit 1
 SSH="ssh -i id_vm -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 root@127.0.0.1"
 case "$1" in
   start)
@@ -17,7 +17,7 @@ case "$1" in
     echo $! > qemu.pid
     for i in $(seq 1 90); do $SSH true 2>/dev/null && { echo "up after ${i} tries"; exit 0; }; sleep 5; done
     echo "no ssh"; tail -20 serial.log; exit 1 ;;
-  stop) [ -f qemu.pid ] && kill $(cat qemu.pid) 2>/dev/null; rm -f qemu.pid; sleep 1 ;;
+  stop) [ -f qemu.pid ] && kill "$(cat qemu.pid)" 2>/dev/null; rm -f qemu.pid; sleep 1 ;;
   reset) "$0" stop; rm -f run.qcow2 ;;
   hmp) python3 - "$2" <<'PY'
 import socket,sys,time

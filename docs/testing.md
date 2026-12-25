@@ -1,10 +1,12 @@
 # בדיקות ותוצאות
 
 ## Verified by automated tests
-`python3 -m pytest` — ‏89 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
+`python3 -m pytest` — ‏99 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
 
 ## Verified in VM (USBGuard אמיתי, התקנים מדומים)
-`tools/vm/e2e.sh` — ‏64 מתוך 64 עברו בהרצה מ-VM נקי. פלט: `docs/evidence/e2e-result.txt`.
+`tools/vm/e2e.sh` — ‏64 מתוך 64 עברו בהרצה מ-VM נקי. פלט: `docs/evidence/e2e-result.txt`. ההרצה המלאה קדמה לתוספות של 0.2.0; להריץ שוב לפני שחרור.
+
+`tools/vm/e2e-advanced.sh` (קצרה) — ‏14 מתוך 14: חבילת `.deb`, ‏doctor, שרשרת היומן, מדיניות, הסרה. פלט: `docs/evidence/e2e-advanced-result.txt`.
 
 - התקנה, וסגירת הגישה של `plugdev`.
 - הרשאות: בלי תפקיד, root, אישור עצמי, מבקש שמנסה לאשר, משך לא חוקי.

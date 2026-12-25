@@ -1,0 +1,16 @@
+up after 4 tries
+PASS  install .deb
+PASS  usb-gatekeeper-setup
+PASS  doctor is clean
+PASS  doctor is for approvers only
+PASS  policy refuses a storage device
+PASS  request and approve
+PASS  log chain is intact
+PASS  journal carries the chain
+PASS  edit the database
+PASS  edit is detected
+PASS  doctor reports it
+PASS  removing the package uninstalls
+PASS  original configuration restored
+PASS  nothing left behind
+RESULT: 14 passed, 0 failed
