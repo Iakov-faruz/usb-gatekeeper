@@ -3,6 +3,7 @@
 alias gk='gatekeeper'
 alias gkl='gatekeeper list'
 alias gklog='gatekeeper log'
+alias gkn='gatekeeper watch'
 alias gkstatus='systemctl status gatekeeper usbguard --no-pager'
 alias gkwatch='sudo journalctl -u gatekeeper -f'
 # gkr DEVICE_ID "reason"

@@ -92,6 +92,19 @@ echo "== bypass and aliases"
 check "manual allow-device is reverted" "usbguard allow-device \$($sdev); sleep 8; $blocked"
 check "bypass attempt is in the log" "$(as bob) log --last 10 | grep -q 'event=manual_allow'"
 check "aliases in an interactive shell" "runuser -u alice -- bash -ic 'gkl' | grep -q 46f4"
+echo "== advanced: reject, watch, connections, clock"
+check "reject a request" "D=\$($sdev); R=\$($(as alice) request \$D --reason 'to reject' | awk '{print \$2}'); $(as bob) reject \$R"
+check "watch reports the devices" "out=\$(timeout 6 $(as bob) watch || true); echo \"\$out\" | grep -q 'new device'"
+hmp "device_add usb-storage,id=s2,drive=d2,bus=xhci.0,port=5,serial=STICK002"; sleep 10
+check "connection is logged" "$(as bob) log --last 10 | grep -q 'event=device_connected'"
+hmp "device_del s2"; sleep 10
+check "disconnection is logged" "$(as bob) log --last 10 | grep -q 'event=device_disconnected'"
+approve 1
+check "clock set back one day" 'timedatectl set-ntp false 2>/dev/null || true; date -s "-1 day"'
+sleep 75
+check "approval still expired on time" "$blocked"
+check "clock change is logged" "$(as bob) log --last 10 | grep -q 'event=clock_changed'"
+r 'date -s "+1 day"' >/dev/null
 echo "== audit"
 check "log and CSV export" "cd /tmp && $(as bob) log --last 5 && $(as bob) log --export /tmp/audit.csv && head -3 /tmp/audit.csv"
 check "requester cannot read the log" "$(denied "$(as alice) log" 'permission denied')"

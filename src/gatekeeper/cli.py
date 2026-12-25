@@ -4,6 +4,7 @@ import argparse
 import csv
 import os
 import sys
+import time
 
 from gatekeeper import __version__
 from gatekeeper.audit import COLUMNS
@@ -23,6 +24,10 @@ def build_parser() -> argparse.ArgumentParser:
     approve = sub.add_parser("approve", help="approve someone else's request")
     approve.add_argument("request", type=int, metavar="REQUEST_ID")
     approve.add_argument("--minutes", type=int, required=True)
+    reject = sub.add_parser("reject", help="turn down a pending request")
+    reject.add_argument("request", type=int, metavar="REQUEST_ID")
+    watch = sub.add_parser("watch", help="report new devices, requests and expiry")
+    watch.add_argument("--interval", type=int, default=3)
     revoke = sub.add_parser("revoke", help="block an approved device now")
     revoke.add_argument("device", type=int, metavar="DEVICE_ID")
     log = sub.add_parser("log", help="audit events (approvers only)")
@@ -47,6 +52,41 @@ def print_list(result: dict) -> None:
               f"{a['seconds_left']}s left")
 
 
+def changes(before: dict, now: dict) -> list[str]:
+    """What appeared between two `list` results, as lines for the user."""
+    lines = []
+    old = {d["id"] for d in before.get("devices", [])}
+    lines += [f"new device {d['id']} ({clean(d['name'])!r}) is {d['state']}"
+              for d in now["devices"] if d["id"] not in old]
+    old = {r["id"] for r in before.get("requests", [])}
+    lines += [f"request {r['id']} is waiting: {clean(r['reason'])}"
+              for r in now["requests"] if r["id"] not in old]
+    old = {a["id"]: a["seconds_left"] for a in before.get("approvals", [])}
+    lines += [f"device {a['id']} will be blocked in {a['seconds_left']}s"
+              for a in now["approvals"]
+              if a["seconds_left"] <= 60 < old.get(a["id"], 10**9)]
+    if now["warning"] and now["warning"] != before.get("warning"):
+        lines.append(f"WARNING: {clean(now['warning'])}")
+    return lines
+
+
+def watch(interval: int) -> int:
+    """Poll `list`; it needs no privileges beyond the ones `list` needs."""
+    before: dict = {}
+    try:
+        while True:
+            reply = call({"command": "list"})
+            if not reply["ok"]:
+                print(f"refused: {clean(reply['error'])}", file=sys.stderr)
+                return 1
+            for line in changes(before, reply["result"]):
+                print(f"\a{time.strftime('%H:%M:%S')}  {line}", flush=True)
+            before = reply["result"]
+            time.sleep(max(1, interval))
+    except KeyboardInterrupt:
+        return 0
+
+
 def export(events: list[dict], path: str) -> None:
     # 0600 and never overwrite or follow an existing path.
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -64,6 +104,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command == "watch":
+        try:
+            return watch(args.interval)
+        except ServiceUnavailable as error:
+            print(clean(error), file=sys.stderr)
+            return 3
     message = {"command": args.command}
     for name in ("device", "request", "reason", "minutes", "last", "user"):
         if getattr(args, name, None) is not None:
@@ -82,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"request {result['request']} is waiting for an approver")
         elif args.command == "approve":
             print(f"device {result['device']} allowed for {result['minutes']} minutes")
+        elif args.command == "reject":
+            print(f"request {result['request']} rejected")
         elif args.command == "revoke":
             print(f"device {result['device']} blocked")
         elif args.export:

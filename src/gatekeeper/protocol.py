@@ -13,6 +13,7 @@ COMMANDS: dict[str, dict[str, tuple[type, bool]]] = {
     "request": {"device": (int, True), "reason": (str, True)},
     "approve": {"request": (int, True), "minutes": (int, True)},
     "revoke": {"device": (int, True)},
+    "reject": {"request": (int, True)},
     "log": {"last": (int, False), "user": (int, False)},
 }
 
@@ -47,6 +48,8 @@ def dispatch(gatekeeper: Gatekeeper, identity: Identity, line: bytes) -> dict:
             result = gatekeeper.request(identity, args["device"], args["reason"])
         elif command == "approve":
             result = gatekeeper.approve(identity, args["request"], args["minutes"])
+        elif command == "reject":
+            result = gatekeeper.reject(identity, args["request"])
         elif command == "revoke":
             result = gatekeeper.revoke(identity, args["device"])
         else:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from gatekeeper.audit import Audit
 from gatekeeper.auth import Identity
-from gatekeeper.clock import boot_seconds
+from gatekeeper.clock import boot_seconds, wall_offset
 from gatekeeper.config import Config
 from gatekeeper.db import utc_now
 from gatekeeper.device import Device
@@ -18,6 +18,7 @@ from gatekeeper.safe_text import clean
 from gatekeeper.usbguard.base import UsbGuard, UsbGuardError
 
 RETRY_SECONDS = 30
+CLOCK_JUMP_SECONDS = 5
 
 ACTIVE = "active"
 UNAVAILABLE = "unavailable"
@@ -53,7 +54,8 @@ class Gatekeeper:
     def __init__(self, config: Config, guard: UsbGuard, db: sqlite3.Connection,
                  *, boot_id: str, clock: Callable[[], float] = boot_seconds,
                  preconditions: Callable[[], list[str]] = list,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 sleep: Callable[[float], None] = time.sleep,
+                 offset: Callable[[], float] = wall_offset) -> None:
         self.config = config
         self.guard = guard
         self.db = db
@@ -69,6 +71,9 @@ class Gatekeeper:
         self._clean_instance = ""  # restarted by us, nothing approved since
         self._retry_at = 0.0
         self._seen_blocked: set[int] = set()
+        self._present: dict[int, str] | None = None  # number -> name
+        self.offset = offset
+        self._offset = offset()
 
     # ---- recovery ---------------------------------------------------------
 
@@ -123,6 +128,7 @@ class Gatekeeper:
         self.db.execute("UPDATE requests SET state = 'cancelled' WHERE state = 'pending'")
         self.leases.clear()
         self._seen_blocked.clear()  # numbers change with the daemon
+        self._present = None
 
     def _list_after_restart(self) -> list[Device]:
         for attempt in range(20):
@@ -138,6 +144,7 @@ class Gatekeeper:
 
     def tick(self) -> None:
         """Expire approvals, follow unplugging and notice USBGuard changes."""
+        self._note_clock_change()
         if self.state == RECOVERY_FAILED:
             self._note_overdue()
             if self.clock() >= self._retry_at:
@@ -163,10 +170,30 @@ class Gatekeeper:
             self._lost(str(error))
             self._note_overdue()
             return
+        self._note_connections(devices)
         if not self._revert_manual_allows(devices):
             return
         self._follow_leases(devices)
         self._follow_requests(devices)
+
+    def _note_clock_change(self) -> None:
+        """Deadlines ignore the wall clock, but the log's timestamps do not."""
+        now = self.offset()
+        if abs(now - self._offset) >= CLOCK_JUMP_SECONDS:
+            self.audit.record("clock_changed",
+                              detail=f"wall clock moved {now - self._offset:+.0f} seconds")
+        self._offset = now
+
+    def _note_connections(self, devices: dict[int, Device]) -> None:
+        current = {n: f"{d.name} if={' '.join(d.interfaces)}" for n, d in devices.items()}
+        if self._present is not None:  # the first look is not a connection
+            for number in current.keys() - self._present.keys():
+                self.audit.record("device_connected", device=number,
+                                  result=devices[number].target, detail=current[number])
+            for number in self._present.keys() - current.keys():
+                self.audit.record("device_disconnected", device=number,
+                                  detail=self._present[number])
+        self._present = current
 
     def _lost(self, detail: str) -> None:
         if self.state != UNAVAILABLE:
@@ -422,6 +449,17 @@ class Gatekeeper:
             self._end(approval_id, "failed", "device_blocked")
         except UsbGuardError:
             self.recover()
+
+    def reject(self, identity: Identity, request_id: int) -> dict:
+        self._require(identity, identity.approver, "reject")
+        row = self.db.execute("SELECT * FROM requests WHERE id = ? AND state = 'pending'",
+                              (request_id,)).fetchone()
+        if row is None:
+            raise Refused("no such pending request")
+        self.db.execute("UPDATE requests SET state = 'rejected' WHERE id = ?", (request_id,))
+        self.audit.record("request_rejected", uid=identity.uid, request=request_id,
+                          device=row["device_number"])
+        return {"request": request_id}
 
     def revoke(self, identity: Identity, device_number: int) -> dict:
         self._require(identity, identity.approver, "revoke")
