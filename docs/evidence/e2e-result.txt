@@ -1,0 +1,63 @@
+up after 4 tries
+== unit tests inside Ubuntu 24.04
+PASS  pytest
+== install
+PASS  usbguard package installed
+PASS  package allowed the stick and plugdev (the risk)
+PASS  install.sh
+PASS  users created
+PASS  stick is blocked after install
+PASS  keyboard and mouse stay allowed
+== permissions
+PASS  plugdev user cannot use USBGuard
+PASS  user without role is refused
+PASS  root is refused
+PASS  alice sees the stick
+PASS  alice cannot approve
+PASS  self approval denied
+PASS  bad duration refused
+== approve, expire, revoke
+PASS  bob approves for 1 minute
+PASS  device is usable
+PASS  nothing was written to the permanent rules
+PASS  blocked after expiry
+PASS  approved again
+PASS  revoke
+PASS  blocked after revoke
+== failures
+PASS  open before stop
+PASS  systemctl stop gatekeeper
+PASS  blocked after clean stop
+PASS  open before SIGKILL
+PASS  SIGKILL
+PASS  blocked after SIGKILL
+PASS  open before hang
+PASS  SIGSTOP (hung service)
+PASS  watchdog killed it and device is blocked
+PASS  service recovered
+PASS  kill + database damaged (rm -f)
+PASS  blocked and recovered (rm -f)
+PASS  kill + database damaged (dd if=/dev/urandom bs=4096 count=8 of=)
+PASS  blocked and recovered (dd if=/dev/urandom bs=4096 count=8 of=)
+PASS  kill + database damaged (truncate -s 0)
+PASS  blocked and recovered (truncate -s 0)
+PASS  stop usbguard
+PASS  warning is shown
+PASS  new requests refused
+PASS  known limit: approved device stays open
+PASS  usbguard back
+PASS  blocked after usbguard returns
+PASS  restart of usbguard alone
+PASS  blocked after usbguard restart
+PASS  unsafe ACL refuses requests
+== audit
+PASS  log and CSV export
+PASS  requester cannot read the log
+== reboot
+PASS  service is active after reboot
+PASS  socket answers after reboot
+== uninstall
+PASS  uninstall.sh
+PASS  original configuration restored
+PASS  program removed
+RESULT: 53 passed, 0 failed
