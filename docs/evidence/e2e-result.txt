@@ -54,6 +54,14 @@ PASS  unsafe ACL refuses requests
 PASS  manual allow-device is reverted
 PASS  bypass attempt is in the log
 PASS  aliases in an interactive shell
+== advanced: reject, watch, connections, clock
+PASS  reject a request
+PASS  watch reports the devices
+PASS  connection is logged
+PASS  disconnection is logged
+PASS  clock set back one day
+PASS  approval still expired on time
+PASS  clock change is logged
 == audit
 PASS  log and CSV export
 PASS  requester cannot read the log
@@ -65,4 +73,4 @@ PASS  uninstall.sh
 PASS  original configuration restored
 PASS  aliases removed
 PASS  program removed
-RESULT: 57 passed, 0 failed
+RESULT: 64 passed, 0 failed
