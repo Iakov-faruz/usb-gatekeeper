@@ -50,6 +50,10 @@ PASS  blocked after usbguard returns
 PASS  restart of usbguard alone
 PASS  blocked after usbguard restart
 PASS  unsafe ACL refuses requests
+== bypass and aliases
+PASS  manual allow-device is reverted
+PASS  bypass attempt is in the log
+PASS  aliases in an interactive shell
 == audit
 PASS  log and CSV export
 PASS  requester cannot read the log
@@ -59,5 +63,6 @@ PASS  socket answers after reboot
 == uninstall
 PASS  uninstall.sh
 PASS  original configuration restored
+PASS  aliases removed
 PASS  program removed
-RESULT: 53 passed, 0 failed
+RESULT: 57 passed, 0 failed

@@ -88,6 +88,10 @@ r 'usbguard add-user -g plugdev --devices list' >/dev/null
 check "unsafe ACL refuses requests" "D=\$($sdev); $(denied "$(as alice) request \$D --reason unsafe" 'unsafe')"
 r 'usbguard remove-user -g plugdev' >/dev/null
 
+echo "== bypass and aliases"
+check "manual allow-device is reverted" "usbguard allow-device \$($sdev); sleep 8; $blocked"
+check "bypass attempt is in the log" "$(as bob) log --last 10 | grep -q 'event=manual_allow'"
+check "aliases in an interactive shell" "runuser -u alice -- bash -ic 'gkl' | grep -q 46f4"
 echo "== audit"
 check "log and CSV export" "cd /tmp && $(as bob) log --last 5 && $(as bob) log --export /tmp/audit.csv && head -3 /tmp/audit.csv"
 check "requester cannot read the log" "$(denied "$(as alice) log" 'permission denied')"
@@ -100,6 +104,7 @@ check "socket answers after reboot" "$(as alice) list"
 echo "== uninstall"
 check "uninstall.sh" '/opt/gk/packaging/uninstall.sh'
 check "original configuration restored" 'diff -r /root/usbguard.orig /etc/usbguard'
+check "aliases removed" '! test -e /etc/profile.d/gatekeeper-aliases.sh && ! grep -q gatekeeper /etc/bash.bashrc'
 check "program removed" '! test -e /usr/local/bin/gatekeeper && ! test -e /usr/local/lib/gatekeeper'
 
 r 'journalctl -u gatekeeper -b -1 --no-pager | tail -40' > /dev/null

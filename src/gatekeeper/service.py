@@ -68,6 +68,7 @@ class Gatekeeper:
         self._instance = ""
         self._clean_instance = ""  # restarted by us, nothing approved since
         self._retry_at = 0.0
+        self._seen_blocked: set[int] = set()
 
     # ---- recovery ---------------------------------------------------------
 
@@ -121,6 +122,7 @@ class Gatekeeper:
                         " WHERE state IN ('applying', 'active')")
         self.db.execute("UPDATE requests SET state = 'cancelled' WHERE state = 'pending'")
         self.leases.clear()
+        self._seen_blocked.clear()  # numbers change with the daemon
 
     def _list_after_restart(self) -> list[Device]:
         for attempt in range(20):
@@ -161,6 +163,8 @@ class Gatekeeper:
             self._lost(str(error))
             self._note_overdue()
             return
+        if not self._revert_manual_allows(devices):
+            return
         self._follow_leases(devices)
         self._follow_requests(devices)
 
@@ -196,6 +200,41 @@ class Gatekeeper:
                     self.recover()  # restarting re-applies the blocking policy
                     return
                 self._end(approval_id, "expired", "approval_expired")
+
+    def _revert_manual_allows(self, devices: dict[int, Device]) -> bool:
+        """Block a device that was opened around us, e.g. `usbguard allow-device`.
+
+        Only a change from blocked to allowed counts, so the permanent policy is
+        never fought. Keyboards, mice and hubs are reported but left open, so an
+        administrator cannot be locked out. Returns False if recovery ran.
+        """
+        leased = {lease.number for lease in self.leases.values()}
+        for number, device in devices.items():
+            if not device.allowed:
+                self._seen_blocked.add(number)
+                continue
+            if number in leased or number not in self._seen_blocked:
+                continue
+            self._seen_blocked.discard(number)
+            try:
+                permanent = device.hash in self.guard.permanent_allow_hashes()
+                essential = bool(device.interfaces) and all(
+                    i.startswith(("03:", "09:")) for i in device.interfaces)
+                if permanent or essential or not self.config.revert_manual_allow:
+                    self.audit.record("manual_allow", device=number, result="kept",
+                                      detail="permanent rule" if permanent else device.name)
+                    continue
+                self._block(number)
+                self._seen_blocked.add(number)
+                self.audit.record("manual_allow", device=number, result="blocked",
+                                  detail=device.name)
+            except UsbGuardError as error:
+                self.audit.record("block_failed", device=number, result="error",
+                                  detail=str(error))
+                self._clean_instance = ""
+                self.recover()
+                return False
+        return True
 
     def _follow_requests(self, devices: dict[int, Device]) -> None:
         ttl = self.config.pending_ttl_minutes * 60

@@ -31,6 +31,9 @@ LIB = Path("/usr/local/lib/gatekeeper")
 CLIENT = Path("/usr/local/bin/gatekeeper")
 SERVICE = Path("/usr/local/sbin/gatekeeper-service")
 UNIT = Path("/etc/systemd/system/gatekeeper.service")
+ALIASES = Path("/etc/profile.d/gatekeeper-aliases.sh")
+BASHRC = Path("/etc/bash.bashrc")  # terminals that are not login shells
+SOURCE_LINE = f"[ -r {ALIASES} ] && . {ALIASES}"
 GROUPS = ("gatekeeper-users", "gatekeeper-approvers")
 SETTINGS = {
     "IPCAllowedUsers": "root",
@@ -187,6 +190,12 @@ def install(args: argparse.Namespace) -> None:
     shutil.copy(REPO / "packaging" / "gatekeeper.service", UNIT)
     UNIT.chmod(0o644)
 
+    shutil.copy(REPO / "packaging" / "gatekeeper-aliases.sh", ALIASES)
+    ALIASES.chmod(0o644)
+    bashrc = BASHRC.read_text()
+    if SOURCE_LINE not in bashrc:
+        change_file(manifest, BASHRC, bashrc.rstrip("\n") + f"\n{SOURCE_LINE}\n")
+
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
@@ -220,7 +229,7 @@ def uninstall(args: argparse.Namespace) -> None:
     manifest = load_manifest()
     report: list[str] = []
     run("systemctl", "disable", "--now", "gatekeeper.service", check=False)
-    for path in (UNIT, CLIENT, SERVICE):
+    for path in (UNIT, CLIENT, SERVICE, ALIASES):
         path.unlink(missing_ok=True)
     shutil.rmtree(LIB, ignore_errors=True)
     run("systemctl", "daemon-reload")

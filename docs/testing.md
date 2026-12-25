@@ -1,10 +1,10 @@
 # בדיקות ותוצאות
 
 ## Verified by automated tests
-`python3 -m pytest` — ‏80 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
+`python3 -m pytest` — ‏85 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
 
 ## Verified in VM (USBGuard אמיתי, התקנים מדומים)
-`tools/vm/e2e.sh` — ‏53 מתוך 53 עברו בהרצה מ-VM נקי. פלט: `docs/evidence/e2e-result.txt`.
+`tools/vm/e2e.sh` — ‏57 מתוך 57 עברו בהרצה מ-VM נקי. פלט: `docs/evidence/e2e-result.txt`.
 
 - התקנה, וסגירת הגישה של `plugdev`.
 - הרשאות: בלי תפקיד, root, אישור עצמי, מבקש שמנסה לאשר, משך לא חוקי.

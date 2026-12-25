@@ -16,6 +16,7 @@ class Config:
     pending_ttl_minutes: int = 60
     max_pending_per_user: int = 10
     poll_seconds: int = 2
+    revert_manual_allow: bool = True
     database: str = "/var/lib/gatekeeper/gatekeeper.db"
     runtime_dir: str = "/run/gatekeeper"
     users_group: str = "gatekeeper-users"
@@ -24,9 +25,9 @@ class Config:
     def __post_init__(self) -> None:
         for field in fields(self):
             value = getattr(self, field.name)
-            if not isinstance(value, type(field.default)) or isinstance(value, bool):
+            if type(value) is not type(field.default):
                 raise ValueError(f"{field.name}: wrong type")
-            if isinstance(value, int) and value < 1:
+            if type(value) is int and value < 1:
                 raise ValueError(f"{field.name}: must be positive")
         if not self.min_minutes <= self.max_minutes <= 24 * 60:
             raise ValueError("approval minutes out of range")
