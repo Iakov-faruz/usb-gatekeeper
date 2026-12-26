@@ -1,4 +1,8 @@
 #!/usr/bin/python3
+# התקנה והסרה של USB Gatekeeper (מופעל דרך install.sh / uninstall.sh).
+# כל קובץ מערכת שמשנים מגובה קודם, ו'מניפסט' רושם מה נכתב,
+# כך שההסרה לא דורסת שינוי שמנהל המערכת עשה אחר כך.
+
 """Install or remove USB Gatekeeper. Run through install.sh / uninstall.sh.
 
 Every system file that is changed is backed up first, and a manifest records
@@ -15,12 +19,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+# שורש הפרויקט, כדי לייבא את קוד gatekeeper מתוך המקור
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
 from gatekeeper.safe_text import clean  # noqa: E402
 from gatekeeper.device import parse_attributes  # noqa: E402
 
+# נתיבי המערכת שההתקנה נוגעת בהם
 USBGUARD_DIR = Path("/etc/usbguard")
 CONF = USBGUARD_DIR / "usbguard-daemon.conf"
 RULES = USBGUARD_DIR / "rules.conf"
@@ -35,6 +41,7 @@ ALIASES = Path("/etc/profile.d/gatekeeper-aliases.sh")
 BASHRC = Path("/etc/bash.bashrc")  # terminals that are not login shells
 SOURCE_LINE = f"[ -r {ALIASES} ] && . {ALIASES}"
 GROUPS = ("gatekeeper-users", "gatekeeper-approvers")
+# ההגדרות שנכפות על USBGuard
 SETTINGS = {
     "IPCAllowedUsers": "root",
     "IPCAllowedGroups": "root",
@@ -42,6 +49,7 @@ SETTINGS = {
     "PresentDevicePolicy": "apply-policy",
     "InsertedDevicePolicy": "apply-policy",
 }
+# תבנית לסקריפטי ההרצה. -I = פייתון מבודד ממשתני סביבה
 WRAPPER = """#!/usr/bin/python3 -I
 import sys
 sys.path.insert(0, "/usr/local/lib/gatekeeper")
@@ -50,12 +58,14 @@ sys.exit(main())
 """
 
 
+# עצירת ההתקנה עם הודעה למשתמש.
 class Abort(Exception):
     pass
 
 
 # ---- pure helpers (unit tested) --------------------------------------------
 
+# מעדכנת שורות key=value ושומרת על הערות ושאר ההגדרות.
 def set_options(text: str, settings: dict[str, str]) -> str:
     """Set key=value lines, keeping comments and unrelated options."""
     lines, seen = [], set()
@@ -71,34 +81,40 @@ def set_options(text: str, settings: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# הממשקים שמופיעים בכלל של USBGuard.
 def interfaces(rule: str) -> list[str]:
     values = parse_attributes(rule).get("with-interface", [])
     return [v for v in values if ":" in v]
 
 
+# רכזות והתקני קלט בלבד: חסימתם עלולה לנעול את המחשב.
 def is_essential(rule: str) -> bool:
     """Only hubs and input devices: blocking those could lock the machine."""
     found = interfaces(rule)
     return bool(found) and all(i.startswith(("03:", "09:")) for i in found)
 
 
+# האם נשאר לפחות כלל אחד שמתיר מקלדת או עכבר.
 def has_input_device(rules: list[str]) -> bool:
     return any(r.startswith("allow ") and any(i.startswith("03:") for i in interfaces(r))
                for r in rules)
 
 
+# מסירה כללי allow להתקנים לא חיוניים שהמפעיל לא רוצה.
 def filter_rules(rules: list[str], keep) -> list[str]:
     """Drop the allow rules for non essential devices the operator rejects."""
     return [r for r in rules
             if not r.startswith("allow ") or is_essential(r) or keep(r)]
 
 
+# hash של קובץ, או מחרוזת ריקה אם אינו קיים.
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
 # ---- system actions --------------------------------------------------------
 
+# מריצה פקודת מערכת, ובכישלון עוצרת (אלא אם check=False).
 def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess:
     result = subprocess.run(argv, capture_output=True, text=True, timeout=600)
     if check and result.returncode != 0:
@@ -106,16 +122,19 @@ def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess:
     return result
 
 
+# המניפסט: רשימת כל מה שההתקנה שינתה.
 def load_manifest() -> dict:
     if MANIFEST.exists():
         return json.loads(MANIFEST.read_text())
     return {"files": {}, "groups": [], "masked_dbus": False, "removed_acl": []}
 
 
+# שומרת את המניפסט לדיסק.
 def save_manifest(manifest: dict) -> None:
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
 
 
+# שינוי קובץ עם גיבוי ותיעוד.
 def change_file(manifest: dict, path: Path, content: str) -> None:
     entry = manifest["files"].get(str(path))
     if entry is None:  # keep the first original across reinstalls
@@ -127,6 +146,7 @@ def change_file(manifest: dict, path: Path, content: str) -> None:
     save_manifest(manifest)
 
 
+# בונה פונקציית החלטה לפי --non-essential: לשאול, להשאיר או להסיר.
 def choose(mode: str):
     def keep(rule: str) -> bool:
         if mode != "ask":
@@ -136,7 +156,9 @@ def choose(mode: str):
     return keep
 
 
+# ההתקנה המלאה.
 def install(args: argparse.Namespace) -> None:
+    # בדיקות מקדימות: טרמינל, גרסת מערכת, והתקנת usbguard אם חסר
     if args.non_essential == "ask" and not sys.stdin.isatty():
         raise Abort("not a terminal: pass --non-essential=keep or --non-essential=remove")
     release = Path("/etc/os-release").read_text()
@@ -146,6 +168,7 @@ def install(args: argparse.Namespace) -> None:
         print("Installing usbguard. Its package allows every device connected NOW.")
         run("apt-get", "install", "-y", "usbguard")
 
+    # מציגים את ההתקנים והכללים, ומוודאים שלא ננעל את עצמנו בחוץ
     rules = RULES.read_text().splitlines()
     print("Connected devices:")
     print(clean_block(run("usbguard", "list-devices", check=False).stdout))
@@ -156,9 +179,11 @@ def install(args: argparse.Namespace) -> None:
         raise Abort("no USB keyboard or mouse stays allowed. If this machine has a "
                     "non USB keyboard or other access, pass --no-usb-input")
 
+    # מכאן משנים את המערכת
     (STATE / "backup").mkdir(mode=0o700, parents=True, exist_ok=True)
     manifest = load_manifest()
 
+    # יצירת הקבוצות למבקשים ולמאשרים
     for name in GROUPS:
         try:
             grp.getgrnam(name)
@@ -167,6 +192,7 @@ def install(args: argparse.Namespace) -> None:
             manifest["groups"].append(name)
             save_manifest(manifest)
 
+    # עדכון כללים והגדרות, העברת הרשאות IPC של אחרים לגיבוי
     change_file(manifest, RULES, "".join(f"{r}\n" for r in new_rules))
     change_file(manifest, CONF, set_options(CONF.read_text(), SETTINGS))
     if ACL_DIR.is_dir():
@@ -175,11 +201,13 @@ def install(args: argparse.Namespace) -> None:
                 shutil.move(acl, STATE / "backup" / acl.name)
                 manifest["removed_acl"].append(acl.name)
                 save_manifest(manifest)
+    # חוסמים (mask) את שירות ה-D-Bus
     if run("systemctl", "is-enabled", "usbguard-dbus", check=False).stdout.strip() != "masked":
         manifest["masked_dbus"] = True
         save_manifest(manifest)
     run("systemctl", "mask", "--now", "usbguard-dbus.service")
 
+    # העתקת הקוד (בלי ה-fake), סקריפטי ההרצה, קובץ השירות והקיצורים
     shutil.rmtree(LIB, ignore_errors=True)
     shutil.copytree(REPO / "src" / "gatekeeper", LIB / "gatekeeper",
                     ignore=shutil.ignore_patterns("__pycache__", "fake.py"))
@@ -196,6 +224,7 @@ def install(args: argparse.Namespace) -> None:
     if SOURCE_LINE not in bashrc:
         change_file(manifest, BASHRC, bashrc.rstrip("\n") + f"\n{SOURCE_LINE}\n")
 
+    # הפעלת השירותים ואימות
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
@@ -207,6 +236,7 @@ def install(args: argparse.Namespace) -> None:
           f"  usermod -aG {GROUPS[1]} APPROVER\n(they must log in again)")
 
 
+# אחרי התקנה: משתמש רגיל לא מגיע ל-USBGuard, השירותים פעילים והתצורה בטוחה.
 def verify() -> None:
     probe = run("runuser", "-u", "nobody", "--", "usbguard", "list-devices", check=False)
     if probe.returncode == 0:
@@ -219,10 +249,12 @@ def verify() -> None:
         raise Abort("unsafe configuration: " + "; ".join(problems))
 
 
+# הזחה וניקוי של פלט רב-שורות לפני הדפסה.
 def clean_block(text: str) -> str:
     return "\n".join("  " + clean(line) for line in text.splitlines())
 
 
+# הסרה: מוחקת את מה שהותקן ומשחזרת קבצים שלא שונו מאז.
 def uninstall(args: argparse.Namespace) -> None:
     if not MANIFEST.exists():
         raise Abort("nothing to uninstall (no manifest)")
@@ -234,6 +266,7 @@ def uninstall(args: argparse.Namespace) -> None:
     shutil.rmtree(LIB, ignore_errors=True)
     run("systemctl", "daemon-reload")
 
+    # משחזרים רק קובץ שזהה למה שאנחנו כתבנו
     for name, entry in manifest["files"].items():
         path = Path(name)
         if digest(path) == entry.get("written"):
@@ -253,6 +286,7 @@ def uninstall(args: argparse.Namespace) -> None:
         report.append("unmasked usbguard-dbus")
     run("systemctl", "restart", "usbguard.service")
 
+    # --purge מוחק גם את הקבוצות ואת מסד הביקורת
     if args.purge:
         for name in manifest["groups"]:
             run("groupdel", name, check=False)
@@ -265,6 +299,7 @@ def uninstall(args: argparse.Namespace) -> None:
     print("\n".join(report))
 
 
+# נקודת הכניסה: install או uninstall, כ-root בלבד.
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)

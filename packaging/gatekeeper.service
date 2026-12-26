@@ -1,3 +1,5 @@
+# יחידת systemd של שירות ה-root.
+
 [Unit]
 Description=USB Gatekeeper (temporary approved USB access on top of USBGuard)
 Wants=usbguard.service
@@ -5,7 +7,9 @@ After=usbguard.service
 # Deliberately no Requires=/PartOf=: restarting usbguard must not stop us.
 StartLimitIntervalSec=0
 
+# הפעלה, ניטור והקשחה
 [Service]
+# השירות מודיע כשהוא מוכן, ושולח 'אני חי' (watchdog) כל סיבוב
 Type=notify
 NotifyAccess=main
 ExecStart=/usr/local/sbin/gatekeeper-service
@@ -18,10 +22,12 @@ TimeoutStartSec=120
 ExecStopPost=-/usr/bin/systemctl reset-failed usbguard.service
 ExecStopPost=-/usr/bin/systemctl try-restart --no-block usbguard.service
 
+# תיקיות: סוקט ב-/run, מסד נתונים ב-/var/lib (ל-root בלבד)
 RuntimeDirectory=gatekeeper
 RuntimeDirectoryMode=0755
 StateDirectory=gatekeeper
 StateDirectoryMode=0700
+# הקשחה: מגבילה את מה שהשירות יכול לעשות במערכת
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
@@ -31,5 +37,6 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 MemoryDenyWriteExecute=yes
 
+# עולה אוטומטית עם המחשב
 [Install]
 WantedBy=multi-user.target

@@ -1,3 +1,6 @@
+# פרוטוקול התקשורת: אובייקט JSON אחד בשורה לכל כיוון, פקודה אחת לכל חיבור.
+# לדוגמה: {"command": "request", "device": 15, "reason": "..."}
+
 """One JSON object per line in each direction, one command per connection."""
 
 import json
@@ -5,9 +8,11 @@ import json
 from gatekeeper.auth import Identity
 from gatekeeper.service import Gatekeeper, Refused
 
+# גודל מרבי להודעה מהלקוח
 MAX_REQUEST_BYTES = 4096
 
 # command -> {argument: (type, required)}
+# רשימה סגורה של פקודות, ולכל אחת הארגומנטים המותרים: (טיפוס, חובה)
 COMMANDS: dict[str, dict[str, tuple[type, bool]]] = {
     "list": {},
     "request": {"device": (int, True), "reason": (str, True)},
@@ -21,6 +26,7 @@ COMMANDS: dict[str, dict[str, tuple[type, bool]]] = {
 }
 
 
+# בודקת את ההודעה בקפדנות ומחזירה (פקודה, ארגומנטים), או זורקת Refused.
 def parse(line: bytes) -> tuple[str, dict]:
     """Validate strictly. Identity is never read from the message."""
     try:
@@ -29,6 +35,7 @@ def parse(line: bytes) -> tuple[str, dict]:
         spec = COMMANDS[command]
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise Refused("bad request") from None
+    # ארגומנט לא מוכר נדחה, וכל ערך נבדק לפי טיפוס וטווח
     if set(message) - set(spec):
         raise Refused("unknown argument")
     for name, (kind, required) in spec.items():
@@ -42,6 +49,7 @@ def parse(line: bytes) -> tuple[str, dict]:
     return command, message
 
 
+# מנתבת את הפקודה למתודה המתאימה ב-Gatekeeper ועוטפת את התשובה.
 def dispatch(gatekeeper: Gatekeeper, identity: Identity, line: bytes) -> dict:
     try:
         command, args = parse(line)
@@ -67,5 +75,6 @@ def dispatch(gatekeeper: Gatekeeper, identity: Identity, line: bytes) -> dict:
     return {"ok": True, "result": result}
 
 
+# מילון -> שורת JSON בבתים.
 def encode(message: dict) -> bytes:
     return json.dumps(message).encode() + b"\n"

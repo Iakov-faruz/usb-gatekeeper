@@ -1,3 +1,6 @@
+# שירות ה-root: לולאה בתהליכון יחיד, כך שפעולות לא מתערבבות.
+# לקוח איטי לא חוסם את הלולאה, ופקיעה נבדקת לפחות כל poll_seconds.
+
 """The root service: a single threaded loop, so operations never interleave.
 
 Clients that are slow to send do not block the loop, and expiry is checked at
@@ -22,12 +25,14 @@ from gatekeeper.notify import notify
 from gatekeeper.service import Gatekeeper
 from gatekeeper.usbguard.cli import CliUsbGuard
 
+# מגבלות נגד הצפה: סה"כ חיבורים, לכל משתמש, ולמשתמשים בלי תפקיד
 MAX_CLIENTS = 32
 MAX_PER_USER = 4
 MAX_OUTSIDERS = 8  # users without a role cannot take all the slots
 CLIENT_SECONDS = 5
 
 
+# חיבור פתוח: מי זה, עד מתי מחכים לו, ומה כבר התקבל.
 @dataclass
 class Client:
     identity: Identity
@@ -35,23 +40,28 @@ class Client:
     data: bytes = b""
 
 
+# האם יש למשתמש תפקיד כלשהו.
 def _has_role(identity: Identity) -> bool:
     return identity.requester or identity.approver
 
 
+# יוצרת את סוקט ה-Unix שעליו השירות מקשיב.
 def listen(path: Path) -> socket.socket:
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(path))
     # Anyone may connect; roles are checked from kernel credentials on accept.
+    # כולם יכולים להתחבר; ההרשאה נבדקת אחר כך לפי זהות מהקרנל
     path.chmod(0o666)
     server.listen(16)
     server.setblocking(False)
     return server
 
 
+# ניהול החיבורים מעל אובייקט ה-Gatekeeper.
 class Server:
+    # רושם את הסוקט הראשי ב-selector.
     def __init__(self, gatekeeper: Gatekeeper, server: socket.socket,
                  identify_peer=identify) -> None:
         self.gatekeeper = gatekeeper
@@ -62,6 +72,7 @@ class Server:
         self.clients: dict[socket.socket, Client] = {}
         self._denied: dict[int, float] = {}
 
+    # חיבור חדש: מזהים את המשתמש ואוכפים את המגבלות.
     def _accept(self) -> None:
         conn, _ = self.server.accept()
         conn.settimeout(2)
@@ -73,6 +84,7 @@ class Server:
             print(f"cannot identify client: {error!r}", file=sys.stderr, flush=True)
             conn.close()
             return
+        # חריגה מהמכסה = סוגרים בלי תשובה
         same_user = sum(c.identity.uid == identity.uid for c in self.clients.values())
         outsiders = sum(not _has_role(c.identity) for c in self.clients.values())
         if (len(self.clients) >= MAX_CLIENTS or same_user >= MAX_PER_USER
@@ -82,6 +94,7 @@ class Server:
         self.clients[conn] = Client(identity, time.monotonic() + CLIENT_SECONDS)
         self.selector.register(conn, selectors.EVENT_READ)
 
+    # תשובה למשתמש בלי תפקיד.
     def _refuse(self, identity: Identity) -> dict:
         # Log once a minute per user, so nobody can fill the disk.
         if time.monotonic() - self._denied.get(identity.uid, -60) >= 60:
@@ -90,17 +103,20 @@ class Server:
                                          result="denied", detail="no role")
         return {"ok": False, "error": "permission denied"}
 
+    # שליחת תשובה. לקוח שהתנתק לא מפיל את השירות.
     def _reply(self, conn: socket.socket, message: dict) -> None:
         try:
             conn.sendall(protocol.encode(message))
         except OSError:
             pass  # the client went away
 
+    # סגירת חיבור והסרתו מהמעקב.
     def _drop(self, conn: socket.socket) -> None:
         self.selector.unregister(conn)
         del self.clients[conn]
         conn.close()
 
+    # קוראת נתונים, וכשהגיעה שורה שלמה - מבצעת את הפקודה ועונה.
     def _read(self, conn: socket.socket) -> None:
         client = self.clients[conn]
         try:
@@ -108,6 +124,7 @@ class Server:
         except OSError:
             chunk = b""
         client.data += chunk
+        # ניתוק או הודעה גדולה מדי
         if not chunk or len(client.data) > protocol.MAX_REQUEST_BYTES:
             self._drop(conn)
         elif b"\n" in client.data:
@@ -123,6 +140,7 @@ class Server:
             self._reply(conn, answer)
             self._drop(conn)
 
+    # סיבוב אחד של הלולאה: טיפול באירועים וסגירת חיבורים שפג זמנם.
     def step(self, timeout: float) -> None:
         for key, _ in self.selector.select(timeout):
             if key.fileobj is self.server:
@@ -134,10 +152,13 @@ class Server:
                 self._drop(conn)
 
 
+# נקודת הכניסה של השירות. סדר העלייה:
+# הגדרות -> מסד נתונים -> התאוששות -> פתיחת הסוקט -> הלולאה.
 def main() -> int:
     if os.geteuid() != 0:
         print("the service must run as root", file=sys.stderr)
         return 1
+    # קבצים חדשים יהיו נגישים ל-root בלבד
     os.umask(0o077)
     config = load()
     database, moved = open_database(config.database)
@@ -146,14 +167,17 @@ def main() -> int:
     if moved:
         gatekeeper.audit.record("database_corrupt", result="error",
                                 detail=f"moved to {moved}")
+    # SIGTERM / SIGINT רק מסמנים עצירה, והלולאה יוצאת בצורה מסודרת
     stop: list[int] = []
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda signum, frame: stop.append(signum))
 
+    # קודם מוודאים שהכל סגור
     gatekeeper.recover()  # before any client can connect
     server = Server(gatekeeper, listen(Path(config.runtime_dir) / "gatekeeper.sock"))
     gatekeeper.audit.record("service_started")
     notify("READY=1")
+    # מטפלים בלקוחות עד זמן ה-tick הבא
     next_tick = time.monotonic()
     while not stop:
         server.step(max(0.0, next_tick - time.monotonic()))
@@ -163,6 +187,7 @@ def main() -> int:
             gatekeeper.tick()
             notify("WATCHDOG=1")
             next_tick = time.monotonic() + config.poll_seconds
+    # עצירה מסודרת: חוסמים מה שנפתח
     gatekeeper.shutdown()
     return 0
 

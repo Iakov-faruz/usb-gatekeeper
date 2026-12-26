@@ -1,3 +1,6 @@
+# בדיקה ש-USBGuard מוגדר כך שרק root יכול לשנות אותו,
+# ושהפעלה מחדש באמת סוגרת אישורים זמניים. אם לא - לא מאשרים כלום.
+
 """Is USBGuard configured so that only root can change it, and so that a
 restart really closes temporary approvals? If not, we refuse to approve."""
 
@@ -6,16 +9,20 @@ from pathlib import Path
 
 from gatekeeper.usbguard.base import UsbGuardError
 
+# הגדרות חובה: ברירת מחדל חסימה, והחלת הכללים מחדש על כל התקן
 REQUIRED = {
     "ImplicitPolicyTarget": "block",
     "PresentDevicePolicy": "apply-policy",  # 'keep' would survive a restart
     "InsertedDevicePolicy": "apply-policy",
 }
+# שדות שרק root מורשה להופיע בהם
 ONLY_ROOT = ("IPCAllowedUsers", "IPCAllowedGroups")
 
 
+# בודקת את תוכן קובץ ההגדרות ומחזירה רשימת בעיות (ריקה = תקין).
 def check_config(text: str, acl_files: list[str]) -> list[str]:
     values = {}
+    # קריאת שורות key=value, בלי הערות
     for line in text.splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
@@ -30,6 +37,7 @@ def check_config(text: str, acl_files: list[str]) -> list[str]:
     return problems
 
 
+# שירות ה-D-Bus הוא דרך נוספת לשלוט ב-USBGuard, לכן הוא חייב להיות כבוי.
 def dbus_bridge_active(systemctl: str = "/usr/bin/systemctl") -> bool:
     try:
         return subprocess.run(
@@ -39,6 +47,7 @@ def dbus_bridge_active(systemctl: str = "/usr/bin/systemctl") -> bool:
         raise UsbGuardError("cannot check usbguard-dbus") from error
 
 
+# הבדיקה המלאה מול הקבצים במערכת. אם אי אפשר לקרוא - זו בעיה.
 def check(config_dir: Path = Path("/etc/usbguard")) -> list[str]:
     try:
         text = (config_dir / "usbguard-daemon.conf").read_text()

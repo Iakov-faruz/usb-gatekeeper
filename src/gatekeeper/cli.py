@@ -1,3 +1,6 @@
+# הפקודה gatekeeper: ממשק שורת הפקודה של המשתמש, ללא הרשאות מיוחדות.
+# כל ההרשאות נבדקות בשירות; כאן רק שולחים ומציגים.
+
 """The unprivileged command line interface."""
 
 import argparse
@@ -14,6 +17,7 @@ from gatekeeper.client import ServiceUnavailable, call
 from gatekeeper.safe_text import clean, csv_cell
 
 
+# מגדירה את כל תתי-הפקודות והארגומנטים.
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gatekeeper", description="Temporary, approved access to USB devices.")
@@ -44,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# מדפיסה את תוצאת list: התקנים, בקשות ואישורים.
 def print_list(result: dict) -> None:
     if result["warning"]:
         print(f"WARNING: {clean(result['warning'])}")
@@ -60,6 +65,7 @@ def print_list(result: dict) -> None:
               f"{a['seconds_left']}s left")
 
 
+# משווה בין שתי תוצאות list ומחזירה רק מה שחדש (בשביל watch).
 def changes(before: dict, now: dict) -> list[str]:
     """What appeared between two `list` results, as lines for the user."""
     lines = []
@@ -69,6 +75,7 @@ def changes(before: dict, now: dict) -> list[str]:
     old = {r["id"] for r in before.get("requests", [])}
     lines += [f"request {r['id']} is waiting: {clean(r['reason'])}"
               for r in now["requests"] if r["id"] not in old]
+    # התראה פעם אחת, כשנשארו 60 שניות או פחות
     old = {a["id"]: a["seconds_left"] for a in before.get("approvals", [])}
     lines += [f"device {a['id']} will be blocked in {a['seconds_left']}s"
               for a in now["approvals"]
@@ -78,6 +85,7 @@ def changes(before: dict, now: dict) -> list[str]:
     return lines
 
 
+# חלונית התראה בשולחן העבודה, אם notify-send קיים.
 def popup(line: str) -> None:
     """Desktop notification, if the session has notify-send."""
     try:
@@ -87,6 +95,7 @@ def popup(line: str) -> None:
         pass
 
 
+# שואלת list בלולאה ומדפיסה שינויים, עד Ctrl+C.
 def watch(interval: int, notify: bool = False) -> int:
     """Poll `list`; it needs no privileges beyond the ones `list` needs."""
     before: dict = {}
@@ -106,6 +115,7 @@ def watch(interval: int, notify: bool = False) -> int:
         return 0
 
 
+# מייצאת את היומן לקובץ CSV.
 def export(events: list[dict], path: str) -> None:
     # 0600 and never overwrite or follow an existing path.
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -117,18 +127,21 @@ def export(events: list[dict], path: str) -> None:
                              for c in COLUMNS])
 
 
+# נקודת הכניסה. קוד יציאה: 0 הצלחה, 1 סירוב או שגיאה, 3 השירות לא זמין.
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
+    # watch מטופלת בנפרד כי היא רצה בלולאה
     if args.command == "watch":
         try:
             return watch(args.interval, args.notify)
         except ServiceUnavailable as error:
             print(clean(error), file=sys.stderr)
             return 3
+    # בונים את ההודעה לשירות רק מהארגומנטים שניתנו
     message = {"command": args.command}
     if getattr(args, "accept_risk", False):
         message["accept_risk"] = True
@@ -137,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
             message[name] = getattr(args, name)
     if getattr(args, "export", None):
         message["last"] = 500
+    # שולחים, ואז מציגים את התשובה לפי סוג הפקודה
     try:
         reply = call(message)
         if not reply["ok"]:
