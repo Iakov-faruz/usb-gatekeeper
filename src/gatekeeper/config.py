@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 CONFIG_PATH = Path("/etc/gatekeeper/config.toml")
+MAX_POLL_SECONDS = 30
 
 
 class ConfigError(ValueError):
@@ -35,6 +36,10 @@ class Config:
                 raise ValueError(f"{field.name}: must be positive")
         if not self.min_minutes <= self.max_minutes <= 24 * 60:
             raise ValueError("approval minutes out of range")
+        # Each poll also feeds the systemd watchdog (WatchdogSec=90), and
+        # approvals expire only when we poll.
+        if self.poll_seconds > MAX_POLL_SECONDS:
+            raise ValueError(f"poll_seconds: must be at most {MAX_POLL_SECONDS}")
         if not self.min_reason <= self.max_reason <= 500:
             raise ValueError("reason length out of range")
 

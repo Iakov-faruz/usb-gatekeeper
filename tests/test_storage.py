@@ -1,4 +1,6 @@
+import re
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -9,7 +11,8 @@ from gatekeeper.safe_text import clean, csv_cell
 
 
 @pytest.mark.parametrize("bad", [{"max_minutes": 0}, {"min_minutes": 90},
-                                 {"max_reason": "10"}, {"poll_seconds": True}])
+                                 {"max_reason": "10"}, {"poll_seconds": True},
+                                 {"poll_seconds": 31}])
 def test_config_is_validated(bad):
     with pytest.raises(ValueError):
         Config(**bad)
@@ -33,6 +36,12 @@ def test_config_file_is_read(tmp_path):
     path.write_text("max_minutes = 30\n")
     assert load(path).max_minutes == 30
     assert load(tmp_path / "missing.toml") == Config()
+
+
+def test_poll_seconds_stays_well_below_the_watchdog():
+    unit = (Path(__file__).parent.parent / "packaging" / "gatekeeper.service").read_text()
+    watchdog = int(re.search(r"^WatchdogSec=(\d+)$", unit, re.M).group(1))
+    assert Config(poll_seconds=30).poll_seconds * 3 <= watchdog
 
 
 def test_escape_sequences_and_formulas_are_neutralised():
