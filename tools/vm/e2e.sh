@@ -88,6 +88,19 @@ r 'usbguard add-user -g plugdev --devices list' >/dev/null
 check "unsafe ACL refuses requests" "D=\$($sdev); $(denied "$(as alice) request \$D --reason unsafe" 'unsafe')"
 r 'usbguard remove-user -g plugdev' >/dev/null
 
+echo "== settings"
+CONF=/etc/gatekeeper/config.toml
+r "mkdir -p /etc/gatekeeper" >/dev/null
+wait_ready; approve 30; check "open before a bad setting" "$opened"
+check "typo: restart fails" "echo 'max_minute = 30' > $CONF; ! systemctl restart gatekeeper"
+check "typo: reason is in the journal" "journalctl -u gatekeeper -n 20 --no-pager | grep -q 'unknown setting: max_minute'"
+check "typo: no restart loop" 'sleep 10; a=$(systemctl show usbguard -p InvocationID --value); sleep 20; test "$a" = "$(systemctl show usbguard -p InvocationID --value)"; systemctl is-failed --quiet gatekeeper'
+check "typo: device is blocked" "$blocked"
+check "poll_seconds above the limit is refused" "echo 'poll_seconds = 120' > $CONF; ! systemctl restart gatekeeper"
+check "valid setting applies" "echo 'max_minutes = 30' > $CONF; systemctl restart gatekeeper"
+check "new limit is enforced" "D=\$($sdev); R=\$($(as alice) request \$D --reason 'limit test' | awk '{print \$2}'); $(denied "$(as bob) approve \$R --minutes 45" 'minutes must be 1-30')"
+r "rm $CONF; systemctl restart gatekeeper" >/dev/null; wait_ready
+
 echo "== bypass and aliases"
 check "manual allow-device is reverted" "usbguard allow-device \$($sdev); sleep 8; $blocked"
 check "bypass attempt is in the log" "$(as bob) log --last 10 | grep -q 'event=manual_allow'"

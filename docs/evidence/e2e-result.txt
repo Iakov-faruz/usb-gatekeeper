@@ -50,6 +50,15 @@ PASS  blocked after usbguard returns
 PASS  restart of usbguard alone
 PASS  blocked after usbguard restart
 PASS  unsafe ACL refuses requests
+== settings
+PASS  open before a bad setting
+PASS  typo: restart fails
+PASS  typo: reason is in the journal
+PASS  typo: no restart loop
+PASS  typo: device is blocked
+PASS  poll_seconds above the limit is refused
+PASS  valid setting applies
+PASS  new limit is enforced
 == bypass and aliases
 PASS  manual allow-device is reverted
 PASS  bypass attempt is in the log
@@ -65,4 +74,4 @@ PASS  uninstall.sh
 PASS  original configuration restored
 PASS  aliases removed
 PASS  program removed
-RESULT: 57 passed, 0 failed
+RESULT: 65 passed, 0 failed
