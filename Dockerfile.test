@@ -1,0 +1,9 @@
+# הרצת בדיקות היחידה בסביבה נקייה (Ubuntu 24.04), בלי root במערכת שלך ובלי חומרה.
+# בדיקת USB אמיתית לא אפשרית בקונטיינר: הוא משתמש בקרנל של המארח.
+#   docker build -f Dockerfile.test -t gk-test . && docker run --rm gk-test
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pytest
+WORKDIR /app
+COPY . .
+USER nobody
+CMD ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
