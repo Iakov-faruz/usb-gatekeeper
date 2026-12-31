@@ -16,7 +16,7 @@ from pathlib import Path
 from gatekeeper import preconditions, protocol
 from gatekeeper.auth import Identity, identify
 from gatekeeper.clock import boot_id
-from gatekeeper.config import load
+from gatekeeper.config import CONFIG_PATH, ConfigError, load
 from gatekeeper.db import open_database
 from gatekeeper.notify import notify
 from gatekeeper.service import Gatekeeper
@@ -139,7 +139,13 @@ def main() -> int:
         print("the service must run as root", file=sys.stderr)
         return 1
     os.umask(0o077)
-    config = load()
+    try:
+        config = load()
+    except ConfigError as error:
+        # The unit does not restart us on this code: a retry cannot fix a file,
+        # and every failed start also restarts usbguard.
+        print(f"invalid configuration {CONFIG_PATH}: {error}", file=sys.stderr, flush=True)
+        return os.EX_CONFIG
     database, moved = open_database(config.database)
     gatekeeper = Gatekeeper(config, CliUsbGuard(), database, boot_id=boot_id(),
                             preconditions=preconditions.check)

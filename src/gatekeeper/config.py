@@ -7,6 +7,10 @@ from pathlib import Path
 CONFIG_PATH = Path("/etc/gatekeeper/config.toml")
 
 
+class ConfigError(ValueError):
+    """The configuration file cannot be used. The message says why."""
+
+
 @dataclass(frozen=True)
 class Config:
     min_minutes: int = 1
@@ -36,7 +40,16 @@ class Config:
 
 
 def load(path: Path = CONFIG_PATH) -> Config:
-    if not path.exists():
-        return Config()
-    with path.open("rb") as handle:
-        return Config(**tomllib.load(handle))
+    try:
+        if not path.exists():
+            return Config()
+        with path.open("rb") as handle:
+            values = tomllib.load(handle)
+        unknown = sorted(set(values) - {field.name for field in fields(Config)})
+        if unknown:
+            raise ConfigError(f"unknown setting: {', '.join(unknown)}")
+        return Config(**values)
+    except ConfigError:
+        raise
+    except (OSError, ValueError) as error:  # unreadable, bad TOML or bad value
+        raise ConfigError(str(error)) from error

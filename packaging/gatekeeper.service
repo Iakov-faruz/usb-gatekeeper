@@ -11,6 +11,8 @@ NotifyAccess=main
 ExecStart=/usr/local/sbin/gatekeeper-service
 Restart=on-failure
 RestartSec=5
+# 78 = EX_CONFIG: wait for the admin to fix /etc/gatekeeper/config.toml.
+RestartPreventExitStatus=78
 WatchdogSec=90
 TimeoutStartSec=120
 # Extra layer only: restarting usbguard drops temporary approvals. The real

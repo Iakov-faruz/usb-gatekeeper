@@ -1,3 +1,4 @@
+import os
 import socket
 import threading
 
@@ -5,6 +6,8 @@ import pytest
 
 from conftest import ALICE, BOB, NOBODY
 from gatekeeper import cli, client, protocol
+from gatekeeper import server as server_module
+from gatekeeper.config import ConfigError
 from gatekeeper.preconditions import check_config
 from gatekeeper.server import Server, listen
 
@@ -93,3 +96,14 @@ def test_config_check():
     bad = good.replace("Groups=root", "Groups=root plugdev").replace(
         "PresentDevicePolicy=apply-policy", "PresentDevicePolicy=keep")
     assert len(check_config(bad, [":plugdev"])) == 3
+
+
+def test_bad_config_stops_with_ex_config(monkeypatch, capsys):
+    def broken():
+        raise ConfigError("unknown setting: max_minute")
+
+    monkeypatch.setattr(server_module.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(server_module.os, "umask", lambda mask: 0)
+    monkeypatch.setattr(server_module, "load", broken)
+    assert server_module.main() == os.EX_CONFIG
+    assert "unknown setting: max_minute" in capsys.readouterr().err

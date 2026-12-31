@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from gatekeeper.audit import Audit
-from gatekeeper.config import Config
+from gatekeeper.config import Config, ConfigError, load
 from gatekeeper.db import open_database
 from gatekeeper.safe_text import clean, csv_cell
 
@@ -13,6 +13,26 @@ from gatekeeper.safe_text import clean, csv_cell
 def test_config_is_validated(bad):
     with pytest.raises(ValueError):
         Config(**bad)
+
+
+@pytest.mark.parametrize("text, message", [
+    ("max_minute = 30", "unknown setting: max_minute"),
+    ("max_minutes = ", "Invalid value"),
+    ("max_minutes = 0", "must be positive"),
+    ('max_minutes = "30"', "wrong type"),
+])
+def test_bad_config_file_is_reported(tmp_path, text, message):
+    path = tmp_path / "config.toml"
+    path.write_text(text + "\n")
+    with pytest.raises(ConfigError, match=message):
+        load(path)
+
+
+def test_config_file_is_read(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("max_minutes = 30\n")
+    assert load(path).max_minutes == 30
+    assert load(tmp_path / "missing.toml") == Config()
 
 
 def test_escape_sequences_and_formulas_are_neutralised():
