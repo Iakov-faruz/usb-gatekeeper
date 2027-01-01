@@ -23,6 +23,10 @@ def build_parser() -> argparse.ArgumentParser:
     approve = sub.add_parser("approve", help="approve someone else's request")
     approve.add_argument("request", type=int, metavar="REQUEST_ID")
     approve.add_argument("--minutes", type=int, required=True)
+    approve.add_argument("--accept-risk", action="store_true",
+                         help="approve a device that is also a keyboard or mouse")
+    reject = sub.add_parser("reject", help="turn down a pending request")
+    reject.add_argument("request", type=int, metavar="REQUEST_ID")
     revoke = sub.add_parser("revoke", help="block an approved device now")
     revoke.add_argument("device", type=int, metavar="DEVICE_ID")
     log = sub.add_parser("log", help="audit events (approvers only)")
@@ -38,7 +42,8 @@ def print_list(result: dict) -> None:
     for d in result["devices"]:
         print(f"{d['id']:>4}  {d['state']:<6} {clean(d['vid_pid']):<10} "
               f"{clean(d['name'])!r}  serial={clean(d['serial'])!r}  "
-              f"if={clean(' '.join(d['interfaces']))}")
+              f"if={clean(' '.join(d['interfaces']))}"
+              + ("  !! also a keyboard/mouse" if d.get("keyboard_plus") else ""))
     for r in result["requests"]:
         print(f"request {r['id']}: uid {r['uid']} asks for device {r['device_number']} "
               f"({clean(r['device_name'])!r}): {clean(r['reason'])}")
@@ -65,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     message = {"command": args.command}
+    if getattr(args, "accept_risk", False):
+        message["accept_risk"] = True
     for name in ("device", "request", "reason", "minutes", "last", "user"):
         if getattr(args, name, None) is not None:
             message[name] = getattr(args, name)
@@ -82,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"request {result['request']} is waiting for an approver")
         elif args.command == "approve":
             print(f"device {result['device']} allowed for {result['minutes']} minutes")
+        elif args.command == "reject":
+            print(f"request {result['request']} rejected")
         elif args.command == "revoke":
             print(f"device {result['device']} blocked")
         elif args.export:

@@ -316,7 +316,8 @@ class Gatekeeper:
         answer["devices"] = [
             {"id": d.number, "state": d.target, "vid_pid": clean(d.vid_pid),
              "name": clean(d.name), "serial": clean(d.serial),
-             "interfaces": [clean(i) for i in d.interfaces]} for d in devices]
+             "interfaces": [clean(i) for i in d.interfaces],
+             "keyboard_plus": d.keyboard_plus} for d in devices]
         query = "SELECT id, uid, device_number, device_name, reason FROM requests" \
                 " WHERE state = 'pending'"
         values: tuple = ()
@@ -359,7 +360,8 @@ class Gatekeeper:
                           request=cursor.lastrowid, detail=reason)
         return {"request": cursor.lastrowid}
 
-    def approve(self, identity: Identity, request_id: int, minutes: int) -> dict:
+    def approve(self, identity: Identity, request_id: int, minutes: int,
+                accept_risk: bool = False) -> dict:
         self._require(identity, identity.approver, "approve")
         self._require_active()
         row = self.db.execute("SELECT * FROM requests WHERE id = ?",
@@ -388,6 +390,10 @@ class Gatekeeper:
             raise reject("device is no longer connected")
         if device.allowed:
             raise reject("device is already allowed")
+        if device.keyboard_plus and not accept_risk:
+            # Not reject(): the request stays pending for a second, informed try.
+            raise Refused("this device is also a keyboard or mouse (possible BadUSB); "
+                          "check it, then use --accept-risk")
 
         deadline = self.clock() + minutes * 60
         # Committed before the device is opened, so a crash leaves a trace.
@@ -422,6 +428,17 @@ class Gatekeeper:
             self._end(approval_id, "failed", "device_blocked")
         except UsbGuardError:
             self.recover()
+
+    def reject(self, identity: Identity, request_id: int) -> dict:
+        self._require(identity, identity.approver, "reject")
+        row = self.db.execute("SELECT * FROM requests WHERE id = ? AND state = 'pending'",
+                              (request_id,)).fetchone()
+        if row is None:
+            raise Refused("no such pending request")
+        self.db.execute("UPDATE requests SET state = 'rejected' WHERE id = ?", (request_id,))
+        self.audit.record("request_rejected", uid=identity.uid, request=request_id,
+                          device=row["device_number"])
+        return {"request": request_id}
 
     def revoke(self, identity: Identity, device_number: int) -> dict:
         self._require(identity, identity.approver, "revoke")

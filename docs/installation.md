@@ -5,7 +5,7 @@
 
 ```bash
 sudo apt update && sudo apt install -y git
-git clone -b mvp https://github.com/Iakov-faruz/usb-gatekeeper    # הקוד בענף mvp, לא ב-main
+git clone https://github.com/Iakov-faruz/usb-gatekeeper
 cd usb-gatekeeper
 # נתקו התקנים שאינם נחוצים. החבילה של USBGuard מתירה את כל מה שמחובר.
 sudo packaging/install.sh

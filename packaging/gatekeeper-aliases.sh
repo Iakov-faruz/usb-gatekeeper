@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Short commands for USB Gatekeeper. Convenience only: they add no permission
 # and block nothing.
 alias gk='gatekeeper'
