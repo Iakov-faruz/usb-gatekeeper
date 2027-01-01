@@ -14,7 +14,7 @@ step "usbguard version" usbguard --version
 step "services" systemctl is-active usbguard gatekeeper
 id gktest >/dev/null 2>&1 || useradd -M gktest
 usermod -aG gatekeeper-users gktest
-step "list as a requester" runuser -u gktest -- gatekeeper list
+step "list as a requester" runuser -u gktest -- /usr/local/bin/gatekeeper list
 step "direct USBGuard access (must fail)" runuser -u gktest -- usbguard list-devices
 step "aliases in zsh" zsh -ic 'whence -w gkl gkr'
 step "service log" journalctl -u gatekeeper -n 30 --no-pager

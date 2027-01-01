@@ -159,7 +159,9 @@ def install(args: argparse.Namespace) -> None:
 
     rules = RULES.read_text().splitlines()
     print("Connected devices:")
-    print(clean_block(run("usbguard", "list-devices", check=False).stdout))
+    listed = run("usbguard", "list-devices", check=False).stdout
+    # On Kali and Debian the package does not start usbguard, so this can be empty.
+    print(clean_block(listed or "(none listed: usbguard is not running yet)"))
     print("Permanent rules:")
     print(clean_block("\n".join(rules)))
     new_rules = filter_rules(rules, choose(args.non_essential))
