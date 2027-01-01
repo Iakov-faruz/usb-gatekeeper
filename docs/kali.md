@@ -11,7 +11,6 @@
 ```bash
 sudo apt update && sudo apt install -y git usbguard
 git clone -b kali https://github.com/Iakov-faruz/usb-gatekeeper && cd usb-gatekeeper
-sudo packaging/install.sh
-gatekeeper list          # כמשתמש בקבוצה gatekeeper-users, אחרי התחברות מחדש
+sudo tools/kali-check.sh
 ```
-אם ההתקנה נעצרת: `sudo packaging/uninstall.sh`, או חזרה ל-snapshot.
+הסקריפט מתקין, בודק וכותב את הכל ל-`kali-check.log`. להסרה: `sudo packaging/uninstall.sh`, או חזרה ל-snapshot.
