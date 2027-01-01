@@ -195,6 +195,9 @@ def install(args: argparse.Namespace) -> None:
     run("systemctl", "mask", "usbguard-dbus.service")
     run("systemctl", "stop", "usbguard-dbus.service", check=False)
 
+    # On reinstall the running service would react to the usbguard restart below,
+    # block inside its own restart of usbguard, and stall until it times out.
+    run("systemctl", "stop", "gatekeeper.service", check=False)
     shutil.rmtree(LIB, ignore_errors=True)
     shutil.copytree(REPO / "src" / "gatekeeper", LIB / "gatekeeper",
                     ignore=shutil.ignore_patterns("__pycache__", "fake.py"))
