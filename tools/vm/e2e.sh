@@ -31,6 +31,8 @@ check "users created" 'for u in alice bob carol plug; do useradd -M $u; done; us
 check "stick is blocked after install" "$blocked"
 check "keyboard and mouse stay allowed" 'test $(usbguard list-devices | grep ": allow " | grep -c "03:0") -eq 2'
 
+r 'sleep 5' >/dev/null
+check "reinstall over a running service" 'T=$(date "+%F %T"); /opt/gk/packaging/install.sh --non-essential=keep; sleep 5; ! journalctl -u gatekeeper --since "$T" --no-pager | grep recovery_failed'
 echo "== permissions"
 check "plugdev user cannot use USBGuard" '! runuser -u plug -- usbguard list-devices'
 denied() { echo "out=\$($1 2>&1) && exit 1; echo \"\$out\"; echo \"\$out\" | grep -q '$2'"; }
