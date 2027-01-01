@@ -63,6 +63,8 @@ PASS  new limit is enforced
 PASS  manual allow-device is reverted
 PASS  bypass attempt is in the log
 PASS  aliases in an interactive shell
+== reject
+PASS  reject a request
 == audit
 PASS  log and CSV export
 PASS  requester cannot read the log
@@ -74,4 +76,4 @@ PASS  uninstall.sh
 PASS  original configuration restored
 PASS  aliases removed
 PASS  program removed
-RESULT: 65 passed, 0 failed
+RESULT: 66 passed, 0 failed
