@@ -33,6 +33,7 @@ SERVICE = Path("/usr/local/sbin/gatekeeper-service")
 UNIT = Path("/etc/systemd/system/gatekeeper.service")
 ALIASES = Path("/etc/profile.d/gatekeeper-aliases.sh")
 BASHRC = Path("/etc/bash.bashrc")  # terminals that are not login shells
+ZSHRC = Path("/etc/zsh/zshrc")  # Kali's default shell
 SOURCE_LINE = f"[ -r {ALIASES} ] && . {ALIASES}"
 GROUPS = ("gatekeeper-users", "gatekeeper-approvers")
 SETTINGS = {
@@ -93,6 +94,14 @@ def filter_rules(rules: list[str], keep) -> list[str]:
             if not r.startswith("allow ") or is_essential(r) or keep(r)]
 
 
+def supported(release: str) -> bool:
+    """Ubuntu 24.04, or Kali (rolling, so its version number is not checked)."""
+    fields = dict(line.split("=", 1) for line in release.splitlines() if "=" in line)
+    system = fields.get("ID", "").strip('"')
+    version = fields.get("VERSION_ID", "").strip('"')
+    return system == "kali" or (system, version) == ("ubuntu", "24.04")
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
@@ -140,8 +149,10 @@ def install(args: argparse.Namespace) -> None:
     if args.non_essential == "ask" and not sys.stdin.isatty():
         raise Abort("not a terminal: pass --non-essential=keep or --non-essential=remove")
     release = Path("/etc/os-release").read_text()
-    if 'VERSION_ID="24.04"' not in release:
-        raise Abort("only Ubuntu 24.04 is supported")
+    if not supported(release):
+        raise Abort("only Ubuntu 24.04 and Kali are supported")
+    if sys.version_info < (3, 12):
+        raise Abort("Python 3.12 or newer is required")
     if shutil.which("usbguard") is None:
         print("Installing usbguard. Its package allows every device connected NOW.")
         run("apt-get", "install", "-y", "usbguard")
@@ -178,7 +189,9 @@ def install(args: argparse.Namespace) -> None:
     if run("systemctl", "is-enabled", "usbguard-dbus", check=False).stdout.strip() != "masked":
         manifest["masked_dbus"] = True
         save_manifest(manifest)
-    run("systemctl", "mask", "--now", "usbguard-dbus.service")
+    # Kali and Debian ship the bridge as a separate package that may be absent.
+    run("systemctl", "mask", "usbguard-dbus.service")
+    run("systemctl", "stop", "usbguard-dbus.service", check=False)
 
     shutil.rmtree(LIB, ignore_errors=True)
     shutil.copytree(REPO / "src" / "gatekeeper", LIB / "gatekeeper",
@@ -192,9 +205,9 @@ def install(args: argparse.Namespace) -> None:
 
     shutil.copy(REPO / "packaging" / "gatekeeper-aliases.sh", ALIASES)
     ALIASES.chmod(0o644)
-    bashrc = BASHRC.read_text()
-    if SOURCE_LINE not in bashrc:
-        change_file(manifest, BASHRC, bashrc.rstrip("\n") + f"\n{SOURCE_LINE}\n")
+    for rc in (BASHRC, ZSHRC):
+        if rc.exists() and SOURCE_LINE not in rc.read_text():
+            change_file(manifest, rc, rc.read_text().rstrip("\n") + f"\n{SOURCE_LINE}\n")
 
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "usbguard.service")

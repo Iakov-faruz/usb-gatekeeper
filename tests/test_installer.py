@@ -1,3 +1,5 @@
+import pytest
+
 import sys
 from pathlib import Path
 
@@ -28,3 +30,13 @@ def test_set_options_keeps_other_lines():
     text = "# comment\nIPCAllowedGroups=root plugdev\nAuditBackend=FileAudit\n"
     result = installer.set_options(text, {"IPCAllowedGroups": "root", "New": "1"})
     assert result == "# comment\nIPCAllowedGroups=root\nAuditBackend=FileAudit\nNew=1\n"
+
+
+@pytest.mark.parametrize("release, ok", [
+    ('ID=ubuntu\nVERSION_ID="24.04"\n', True),
+    ('ID=kali\nVERSION_ID="2026.4"\n', True),
+    ('ID=ubuntu\nVERSION_ID="22.04"\n', False),
+    ('ID=debian\nVERSION_ID="24.04"\n', False),
+])
+def test_supported_systems(release, ok):
+    assert installer.supported(release) is ok
