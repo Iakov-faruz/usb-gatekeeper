@@ -4,6 +4,7 @@
 gatekeeper list                                  # התקנים, בקשות, אישורים פתוחים
 gatekeeper request 12 --reason "העברת דוחות"     # מבקש
 gatekeeper approve 3 --minutes 15                # מאשר (לא המבקש עצמו), 1–60
+gatekeeper reject 3                              # מאשר דוחה בקשה
 gatekeeper revoke 12                             # חסימה מיידית
 gatekeeper log --last 20 --user 1001             # מאשרים בלבד
 gatekeeper log --export audit.csv                # עד 500 אירועים, לא דורס קובץ
@@ -17,6 +18,11 @@ gatekeeper log --export audit.csv                # עד 500 אירועים, לא
 
 `gk`, ‏`gkl` (list), ‏`gkr ID "reason"`, ‏`gka REQUEST MINUTES`, ‏`gkv ID`, ‏`gklog`, ‏`gkstatus`, ‏`gkwatch`.
 הם נוחות בלבד ואינם מוסיפים הרשאה. עובדים ב-bash.
+
+## התקן חשוד
+
+התקן שהוא גם מקלדת/עכבר וגם משהו נוסף (למשל אחסון) מסומן ב-`list`. אישורו נדחה, אלא אם מוסיפים `--accept-risk` אחרי בדיקה.
+(נבדק בבדיקות יחידה בלבד.)
 
 ## ניסיון עקיפה
 
