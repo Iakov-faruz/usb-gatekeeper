@@ -1,0 +1,57 @@
+== install
+PASS  services active
+PASS  reinstall finishes
+PASS  no recovery_failed during reinstall
+PASS  service ready
+== normal use
+PASS  stick is blocked
+PASS  approve for 1 minute
+PASS  blocked after expiry
+PASS  approve for 10 minutes
+PASS  revoke
+PASS  blocked after revoke
+PASS  reject
+PASS  rejected request cannot be approved
+== permissions
+PASS  requester cannot approve
+PASS  no self approval
+PASS  user without role is refused
+PASS  root is refused
+PASS  61 minutes refused
+PASS  0 minutes refused
+PASS  requester cannot read the log
+PASS  direct usbguard is refused
+== bypass and failures
+PASS  manual allow-device is reverted
+PASS  manual_allow is logged
+PASS  open before stop
+PASS  blocked after gatekeeper stops
+PASS  open before kill
+PASS  service returns after kill
+PASS  blocked after kill
+PASS  open before hang
+waiting 150 seconds for the watchdog
+PASS  blocked after hang
+PASS  open before usbguard stops
+PASS  warning is shown
+PASS  known limit: approved stick stays open
+PASS  blocked after usbguard returns
+== clock set back one day
+PASS  open before clock change
+PASS  still expired on time
+PASS  clock change did not break the service
+== settings
+PASS  typo: restart fails
+PASS  typo: reason is logged
+PASS  valid setting applies
+PASS  new limit is enforced
+== audit and aliases
+PASS  CSV export
+PASS  zsh aliases
+== observation: mounted stick at expiry (read only)
+INFO  after expiry: block
+INFO  mount table: /mnt/gk-test /dev/sdb1 vfat ro,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro
+INFO  read attempt: 
+
+RESULT: 42 passed, 0 failed, 0 skipped
+failed: 

@@ -75,5 +75,20 @@ echo 'max_minutes = 30' | sudo tee /etc/gatekeeper/config.toml; sudo systemctl r
 | 7.3 | `sudo packaging/uninstall.sh` | `gatekeeper` לא קיים, `usbguard` פעיל |
 | 7.4 | `sudo userdel gktest; sudo userdel gkboss` | |
 
+## תוצאות, 1.1.2027
+Kali ב-VMware, ‏SanDisk Cruzer Blade. פלט הסקריפט: [evidence/kali-full-test.txt](evidence/kali-full-test.txt).
+
+| סעיף | תוצאה | הערה |
+|---|---|---|
+| `tools/kali-full-test.sh` | עבר | 42/42, כולל הרצה עם שני התיקונים |
+| 2.6 ניתוק וחיבור | עבר | חזר `block`; ביומן `approval_ended ... disconnected` |
+| 4.6 reboot עם אישור פתוח | עבר, עם תקלה שתוקנה | הדיסק חסום והשירותים פעילים. `recovery_failed` בעלייה, ראו [kali.md](kali.md) |
+| mount (קריאה בלבד) בזמן פקיעה | עבר | הדיסק נעלם והקריאה ממנו נכשלת. רשומת ה-mount נשארת עד `umount`. `ls` מחזיר ריק בלי שגיאה |
+| mount עם כתיבה בזמן פקיעה | לא נבדק | |
+| דיסק-און-קי שלא חובר קודם | עבר | SanDisk 3.2Gen1: ‏`block`, אין דיסק ואין כונן ב-`gio` |
+| מנהל הקבצים (XFCE) | לא אומת בעין | לפי `gio mount -l` אין כונן להציג |
+| מקלדת או hub חדשים | לא נבדק | |
+| 7.3 הסרה, 7.4 | לא נבדק | |
+
 ## דיווח
 לכל סעיף: עבר / נכשל / לא נבדק. לכל כישלון: הפקודה, הפלט ו-`sudo journalctl -u gatekeeper -n 50`.

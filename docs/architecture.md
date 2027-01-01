@@ -99,6 +99,8 @@ flowchart TD
   C -- כן --> OK([active: בקשות ואישורים ישנים נסגרים])
 ```
 
+לפני ה-restart השירות ממתין עד ש-usbguard פעיל לפחות 5 שניות (`SETTLE_SECONDS`), כי restart מיד אחרי העלייה עלול להיתקע.
+
 ## מצבי השירות
 
 ```mermaid

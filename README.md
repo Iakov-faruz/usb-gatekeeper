@@ -8,7 +8,8 @@ A user requests access to a blocked device, **someone else** approves it for
 enforcer; Gatekeeper adds identity, approval, expiry, recovery and an audit log.
 
 > **Status:** MVP. Verified with automated tests and in a QEMU VM with
-> **emulated** USB devices. Not tested on real hardware.
+> **emulated** USB devices. The `kali` branch was also tested in a Kali VMware
+> guest with a real USB stick (see `docs/kali.md`). Not tested on bare metal.
 
 ```bash
 sudo packaging/install.sh

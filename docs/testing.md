@@ -1,7 +1,7 @@
 # בדיקות ותוצאות
 
 ## Verified by automated tests
-`python3 -m pytest` — ‏95 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
+`python3 -m pytest` — ‏103 בדיקות, בלי root ובלי חומרה. USBGuard מוחלף ב-Fake, ולכן הן מוכיחות את הלוגיקה בלבד.
 
 ## Verified in VM (USBGuard אמיתי, התקנים מדומים)
 `tools/vm/e2e.sh` — ‏66 מתוך 66 עברו בהרצה מ-VM נקי. פלט: `docs/evidence/e2e-result.txt`.
@@ -21,11 +21,15 @@
 - עצירת ההתקנה כשאין כלל לקלט USB, ו-`--no-usb-input`.
 - `tools/vm/build.sh` רץ כמות שהוא.
 
+## Verified on Kali (VMware, דיסק-און-קי אמיתי)
+ראו [kali.md](kali.md) ו-[kali-test-plan.md](kali-test-plan.md).
+
 ## Not tested
-- **חומרה אמיתית.**
-- חסימת כונן בזמן שהוא mounted.
+הרשימה הזו מתייחסת ל-Ubuntu, אלא אם כתוב אחרת.
+- **חומרה אמיתית ב-Ubuntu**, ומחשב פיזי בלי VM בכל הפצה.
+- חסימת כונן mounted עם כתיבה פעילה (ב-Kali נבדק קריאה בלבד).
 - עדכון של חבילת USBGuard, ‏Ubuntu Desktop עם GNOME.
-- אתחול בזמן שאישור פתוח (נבדק רק שהשירות עולה אחרי אתחול).
+- אתחול בזמן שאישור פתוח ב-Ubuntu (ב-Kali נבדק).
 - `uninstall.sh` אחרי שינוי ידני של מנהל.
 - עומס, או לקוח עוין לאורך זמן.
 

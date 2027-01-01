@@ -140,6 +140,9 @@ if command -v zsh >/dev/null; then check "zsh aliases" zsh -ic 'whence -w gkl gk
 
 echo "== observation: mounted stick at expiry (read only)"
 if approve 1; then
+    # The disk shows up before udev has identified its partitions. Without this
+    # wait lsblk reports no file system and the mount check is silently skipped.
+    udevadm settle --timeout=20; sleep 2
     # Only partitions of USB disks: partitions have an empty TRAN, so ask per disk.
     part=$(for d in $(lsblk -dpno NAME,TRAN | awk '$2=="usb"{print $1}'); do
         lsblk -lpno NAME,FSTYPE "$d" | awk '$2 ~ /fat|ntfs|ext/ {print $1}'; done | head -n 1)

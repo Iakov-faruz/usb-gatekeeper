@@ -1,4 +1,5 @@
 import subprocess
+import time
 
 import pytest
 
@@ -44,3 +45,22 @@ def test_timeout_is_an_error(monkeypatch):
 def test_only_permanent_allow_rules_are_reported(recorded):
     recorded[1]["stdout"] = '1: allow id 1:2 hash "a"\n2: block id 1:2 hash "b"\n'
     assert CliUsbGuard().permanent_allow_hashes() == {"a"}
+
+
+@pytest.mark.parametrize("started, expected", [
+    ("99000000", [4.0]),   # up for 1 second: wait for the rest
+    ("10000000", []),      # up for a long time
+    ("0", []),             # never started
+    ("", []),              # unknown
+])
+def test_restart_waits_for_a_usbguard_that_just_started(
+        recorded, monkeypatch, started, expected):
+    """The clock is fixed at 100 s; `started` is in microseconds."""
+    calls, answer = recorded
+    answer["stdout"] = started
+    slept = []
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(time, "sleep", slept.append)
+    CliUsbGuard().restart()
+    assert slept == expected
+    assert calls[-1] == ["/usr/bin/systemctl", "restart", "usbguard.service"]

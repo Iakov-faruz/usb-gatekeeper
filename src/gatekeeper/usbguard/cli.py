@@ -1,12 +1,19 @@
 """USBGuard through its command line tools. No shell, always with a timeout."""
 
 import subprocess
+import time
 
 from gatekeeper.device import Device, ParseError, parse_attributes, parse_devices
 from gatekeeper.usbguard.base import UsbGuardError
 
 TIMEOUT = 10
 RESTART_TIMEOUT = 30
+# Minimum age of a usbguard instance before we restart it.
+# Seen on Kali with usbguard 1.1.4: recovery at boot restarted usbguard in the
+# same second it started. It took the SIGTERM but did not exit, systemd killed
+# it only after 90 seconds, and recovery failed with TimeoutExpired.
+# Likely cause (inferred): a signal during initialisation is lost.
+SETTLE_SECONDS = 5
 
 
 class CliUsbGuard:
@@ -51,7 +58,28 @@ class CliUsbGuard:
             return ""
         return values.get("InvocationID", "")
 
+    def _wait_until_settled(self) -> None:
+        """Sleep until usbguard has been active for SETTLE_SECONDS.
+
+        Returns at once when it is older, not running, or its age cannot be
+        read. A usbguard this young was started just now, so waiting delays
+        the restart by a few seconds at most.
+        """
+        try:
+            started = int(self._run([
+                self._systemctl, "show", "usbguard.service",
+                "--property=ActiveEnterTimestampMonotonic", "--value",
+            ]).strip())
+        except (UsbGuardError, ValueError):
+            return  # never a reason to skip the restart
+        # systemd reports microseconds of CLOCK_MONOTONIC, as time.monotonic()
+        # does, so setting the wall clock cannot change the result. 0 = never.
+        age = time.monotonic() - started / 1_000_000
+        if started and 0 <= age < SETTLE_SECONDS:
+            time.sleep(SETTLE_SECONDS - age)
+
     def restart(self) -> None:
+        self._wait_until_settled()
         # reset-failed also clears systemd's start-rate counter, so repeated
         # recoveries cannot leave the enforcer stopped.
         try:
