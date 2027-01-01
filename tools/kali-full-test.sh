@@ -5,8 +5,11 @@
 # Takes about 10 minutes. Not covered: reboot, unplugging, desktop, uninstall.
 cd "$(dirname "$0")/.." || exit 1
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo"; exit 1; }
+# One run at a time. Taken before tee, so a second run cannot truncate the log.
+exec 9>/run/gatekeeper-full-test.lock
+flock -n 9 || { echo "another full test is already running"; exit 1; }
 exec > >(tee kali-full-test.log) 2>&1
-G=/usr/local/bin/gatekeeper; CONF=/etc/gatekeeper/config.toml; PASS=0; FAIL=0; FAILED=()
+G=/usr/local/bin/gatekeeper; CONF=/etc/gatekeeper/config.toml; PASS=0; FAIL=0; SKIP=0; FAILED=(); OPENED=0; SHIFTED=0
 
 u() { runuser -u gktest -- $G "$@"; }
 a() { runuser -u gkboss -- $G "$@"; }
@@ -20,16 +23,28 @@ ready() { for _ in $(seq 1 60); do a list >/dev/null 2>&1 && ! a list | grep -q 
 denied() { local out; out=$("${@:2}" 2>&1) && return 1; echo "$out" | grep -q "$1" || { echo "$out"; return 1; }; }
 check() {
     local out
+    if ! { id gktest && id gkboss; } >/dev/null 2>&1; then
+        echo "ABORT: a test user disappeared during the run; results would be meaningless"; exit 1
+    fi
     if out=$("${@:2}" 2>&1); then PASS=$((PASS+1)); echo "PASS  $1"
     else FAIL=$((FAIL+1)); FAILED+=("$1"); echo "FAIL  $1"; echo "$out" | tail -5 | sed 's/^/      /'; fi
+}
+# opens: a step that must leave the stick open. closes: only meaningful if it did.
+opens() { local before=$FAIL; OPENED=0; check "$@"; [ "$FAIL" -ne "$before" ] || OPENED=1; }
+closes() {
+    if [ "$OPENED" = 1 ]; then check "$@"
+    else SKIP=$((SKIP+1)); echo "SKIP  $1 (the stick was never opened)"; fi
 }
 logged() { a log --last 40 | grep -q "event=$1"; }
 
 [ -x $G ] || { echo "not installed: run sudo packaging/install.sh first"; exit 1; }
 [ -n "$(id_)" ] || { echo "no USB stick found. Connect it to the VM and retry."; exit 1; }
 [ ! -e $CONF ] || { echo "$CONF exists; this test would overwrite it. Move it away first."; exit 1; }
-start=$(date '+%Y-%m-%d %H:%M:%S')
+# A journal position, not a time: this test moves the clock.
+cursor=$(journalctl -n 1 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')
+[ -n "$cursor" ] || { echo "cannot read the journal cursor"; exit 1; }
 cleanup() {
+    if [ "$SHIFTED" = 1 ]; then date -s '+1 day' >/dev/null; timedatectl set-ntp true 2>/dev/null; fi
     rm -f $CONF; umount -l /mnt/gk-test 2>/dev/null
     systemctl start usbguard; systemctl reset-failed gatekeeper 2>/dev/null; systemctl restart gatekeeper
     userdel gktest 2>/dev/null; userdel gkboss 2>/dev/null
@@ -42,20 +57,20 @@ echo "== install"
 check "services active" systemctl is-active usbguard gatekeeper
 check "reinstall finishes" timeout 300 packaging/install.sh --non-essential=keep
 sleep 5
-check "no recovery_failed during reinstall" bash -c "! journalctl -u gatekeeper --since '$start' --no-pager | grep recovery_failed"
+check "no recovery_failed during reinstall" bash -c "! journalctl -u gatekeeper --after-cursor='$cursor' --no-pager | grep recovery_failed"
 check "service ready" ready
 
 echo "== normal use"
 check "stick is blocked" blocked
-check "approve for 1 minute" approve 1
+opens "approve for 1 minute" approve 1
 sleep 70
-check "blocked after expiry" blocked
-check "approve for 10 minutes" approve 10
-check "revoke" a revoke "$(id_)"
-check "blocked after revoke" blocked
+closes "blocked after expiry" blocked
+opens "approve for 10 minutes" approve 10
+closes "revoke" a revoke "$(id_)"
+closes "blocked after revoke" blocked
 R=$(request)
 check "reject" a reject "$R"
-check "rejected request cannot be approved" denied . a approve "$R" --minutes 1
+check "rejected request cannot be approved" denied 'no such pending request' a approve "$R" --minutes 1
 
 echo "== permissions"
 R=$(request)
@@ -75,34 +90,35 @@ echo "== bypass and failures"
 usbguard allow-device "$(id_)"; sleep 8
 check "manual allow-device is reverted" blocked
 check "manual_allow is logged" logged manual_allow
-check "open before stop" approve 30
+opens "open before stop" approve 30
 systemctl stop gatekeeper; sleep 8
-check "blocked after gatekeeper stops" blocked
+closes "blocked after gatekeeper stops" blocked
 systemctl start gatekeeper; ready
-check "open before kill" approve 30
+opens "open before kill" approve 30
 systemctl kill -s KILL --kill-whom=main gatekeeper; sleep 30
 check "service returns after kill" systemctl is-active gatekeeper
 ready
-check "blocked after kill" blocked
-check "open before hang" approve 30
+closes "blocked after kill" blocked
+opens "open before hang" approve 30
 systemctl kill -s STOP --kill-whom=main gatekeeper; echo "waiting 150 seconds for the watchdog"; sleep 150
-check "blocked after hang" blocked
+closes "blocked after hang" blocked
 ready
-check "open before usbguard stops" approve 30
+opens "open before usbguard stops" approve 30
 systemctl stop usbguard; sleep 6
-check "warning is shown" bash -c "runuser -u gktest -- $G list | grep 'NOT guaranteed'"
-check "known limit: approved stick stays open" bash -c 'lsblk -dno TRAN | grep -x usb'
+closes "warning is shown" bash -c "runuser -u gktest -- $G list | grep 'NOT guaranteed'"
+closes "known limit: approved stick stays open" bash -c 'lsblk -dno TRAN | grep -x usb'
 systemctl start usbguard; sleep 12
-check "blocked after usbguard returns" blocked
+closes "blocked after usbguard returns" blocked
 ready
 
 echo "== clock set back one day"
-check "open before clock change" approve 1
-timedatectl set-ntp false 2>/dev/null; date -s '-1 day' >/dev/null
+opens "open before clock change" approve 1
+timedatectl set-ntp false 2>/dev/null; date -s '-1 day' >/dev/null && SHIFTED=1
 sleep 75
-check "still expired on time" blocked
+closes "still expired on time" blocked
 check "clock change did not break the service" systemctl is-active gatekeeper
-date -s '+1 day' >/dev/null; timedatectl set-ntp true 2>/dev/null
+[ "$SHIFTED" = 0 ] || { date -s '+1 day' >/dev/null; SHIFTED=0; }
+timedatectl set-ntp true 2>/dev/null
 
 echo "== settings"
 mkdir -p /etc/gatekeeper
@@ -124,8 +140,9 @@ if command -v zsh >/dev/null; then check "zsh aliases" zsh -ic 'whence -w gkl gk
 
 echo "== observation: mounted stick at expiry (read only)"
 if approve 1; then
-    part=$(lsblk -lpno NAME,TRAN,FSTYPE | awk '$NF ~ /fat|ntfs|ext/ {print $1; exit}')
-    [ -n "$part" ] || part=$(for d in $(lsblk -dpno NAME,TRAN | awk '$2=="usb"{print $1}'); do lsblk -lpno NAME,FSTYPE "$d" | awk 'NF==2{print $1; exit}'; done)
+    # Only partitions of USB disks: partitions have an empty TRAN, so ask per disk.
+    part=$(for d in $(lsblk -dpno NAME,TRAN | awk '$2=="usb"{print $1}'); do
+        lsblk -lpno NAME,FSTYPE "$d" | awk '$2 ~ /fat|ntfs|ext/ {print $1}'; done | head -n 1)
     mkdir -p /mnt/gk-test
     if [ -n "$part" ] && mount -o ro "$part" /mnt/gk-test; then
         sleep 70
@@ -139,6 +156,6 @@ if approve 1; then
     fi
 fi
 
-echo; echo "RESULT: $PASS passed, $FAIL failed"
+echo; echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"
 printf 'failed: %s\n' "${FAILED[@]}"
 [ "$FAIL" -eq 0 ]
